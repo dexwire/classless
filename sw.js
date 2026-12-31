@@ -1,6 +1,6 @@
 // Offline support. Always tries the network first so updates show up at once,
 // and falls back to the last copy when there is no connection.
-const CACHE = 'classless-v13';
+const CACHE = 'classless-v14';
 const FILES = [
   './', 'css/app.css', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/game.js', 'js/world.js', 'js/decide.js', 'js/meet.js', 'js/atlas.js', 'js/atlasart.js', 'js/atlasview.js', 'js/worldmap.js', 'js/places.js', 'js/board.js', 'js/art.js', 'js/net.js', 'js/voice.js', 'js/traits.js', 'js/rules.js', 'js/dice.js', 'js/dieshape.js', 'js/dm.js', 'js/campaign.js', 'js/bestiary.js', 'js/dungeon.js', 'js/ideas.js', 'js/stories.js', 'js/dmicons.js', 'js/sigil.js', 'js/icons.js', 'js/tree.js', 'js/store.js', 'js/cloud.js', 'js/config.js', 'vendor/cloud.js',

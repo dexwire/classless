@@ -5,7 +5,7 @@ import * as D from './dice.js';
 import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
 import { icon } from './icons.js';
-import { store, find, add, remove, reread, touch, clean, cleanItem, newId } from './store.js';
+import { store, find, add, remove, restore, reread, touch, clean, cleanItem, newId } from './store.js';
 import { dungeonMaster, DM_PAGES } from './dm.js';
 import { gameTable } from './game.js';
 import { worldMaps } from './worldmap.js';
@@ -38,9 +38,9 @@ const current = () => find(ui.id);
 
 // ---------- Rolling ----------
 
-function record({ label, total, detail, dice = [], natural, crit, note, follow = [] }) {
+function record({ label, total, detail, dice = [], natural, crit, note, keep = false, follow = [] }) {
   const who = ui.page === 'character' ? current()?.name || '' : '';
-  ui.last = { label, total, detail, dice, natural, crit, note, follow, who };
+  ui.last = { label, total, detail, dice, natural, crit, note, keep, follow, who };
   if (total !== undefined) {
     log = [{ who, label, total, detail, natural, crit: !!crit }, ...log].slice(0, 40);
     try { localStorage.setItem('classless.log', JSON.stringify(log)); } catch { /* the log is only a convenience */ }
@@ -49,7 +49,7 @@ function record({ label, total, detail, dice = [], natural, crit, note, follow =
   renderResult();
   // Rolls stay until dismissed. Short notices get out of the way by themselves.
   const notice = ui.last;
-  if (total === undefined && !ui.sheet && ui.page === 'dm') setTimeout(() => { if (ui.last === notice) { ui.last = null; renderResult(); } }, 6000);
+  if (total === undefined && !ui.sheet && (keep || ui.page === 'dm')) setTimeout(() => { if (ui.last === notice) { ui.last = null; renderResult(); } }, follow.length ? 15000 : 6000);
 }
 
 // The dice tray's advantage switch applies to the next d20 only.
@@ -152,6 +152,9 @@ function topbar() {
 // The sigil on the welcome page: a build that has wandered widely.
 const HERO = ROOT.paths.flatMap((p, i) => p.abilities.slice(0, [14, 3, 8, 14, 1, 11, 5][i % 7]).map((a) => a.id));
 
+// A small button on everything in a list that can be deleted.
+const bin = (act, name) => `<button class="bin" data-do="${act}" aria-label="Delete ${esc(name)}">${icon('g.trash')}</button>`;
+
 function home() {
   const list = [...store.characters].sort((a, b) => b.updatedAt - a.updatedAt);
   const cards = list.map((ch) => {
@@ -164,7 +167,7 @@ function home() {
         <span>${esc([ch.ancestry, ch.origin].filter(Boolean).join(', '))}</span>
         <span class="tags">${top.map((x) => `<span class="tag" style="--hue:${x.hue}">${icon(x.key)}${x.name}</span>`).join('') || '<span class="muted">Has not learned anything yet</span>'}</span>
         ${ch.xp ? `<span><b>${ch.xp} XP</b> to spend</span>` : ''}
-      </span></a></li>`;
+      </span></a>${bin(`delete:${ch.id}`, ch.name)}</li>`;
   }).join('');
   if (list.length && !ui.creating) {
     return `${topbar()}<main class="home"><h1>Your characters</h1>
@@ -502,10 +505,11 @@ function gear(ch) {
       <span class="item-name"><strong>${esc(i.name)}</strong><small>${describe(i)}</small></span>
       ${i.kind !== 'other' ? `<button class="chip" data-do="equip:${i.id}" aria-pressed="${i.equipped}">${i.equipped ? 'In use' : 'Use'}</button>` : ''}
       <span class="stepper"><button data-do="qty:${i.id}:-1" aria-label="One fewer ${esc(i.name)}"${i.qty <= 1 ? ' disabled' : ''}>−</button><b>${i.qty}</b><button data-do="qty:${i.id}:1" aria-label="One more ${esc(i.name)}">+</button></span>
-      <button class="quiet" data-do="drop:${i.id}" aria-label="Remove ${esc(i.name)}">Remove</button></li>`).join('')}</ul>` : '<p>Empty pockets. Add something below.</p>'}
+      <button class="quiet" data-do="drop:${i.id}" aria-label="Remove ${esc(i.name)}">Remove</button></li>`).join('')}</ul>` : '<p>Empty pockets.</p>'}
+    ${ui.adding ? '' : `<div class="row"><button class="primary with-icon" data-do="addgear">${icon('cra')}Add gear</button></div>`}
   </section>
-  <section class="panel">
-    <h2>Add gear</h2>
+  ${ui.adding ? `<section class="panel" id="add-gear">
+    <div class="row"><h2>Add gear</h2><button class="quiet" data-do="addgear">Close</button></div>
     <label>Common items<select data-change="common"><option value="">Choose one to add it</option>${COMMON_ITEMS.map(([name], n) => option(n, name)).join('')}</select></label>
     <form data-form="item" class="item-form">
       <h3>Or make your own</h3>
@@ -518,7 +522,7 @@ function gear(ch) {
       </div>
       <button class="primary">Add</button>
     </form>
-  </section>
+  </section>` : ''}
   <section class="panel">
     <h2>Coins</h2>
     <div class="pair three">${['gold', 'silver', 'copper'].map((c) => `<label>${c[0].toUpperCase()}${c.slice(1)}<input type="number" inputmode="numeric" min="0" max="9999999" value="${ch.coins[c]}" data-input="coin:${c}" data-keep="coin-${c}" /></label>`).join('')}</div>
@@ -571,6 +575,7 @@ function renderResult() {
   const box = inside || toast;
   const r = ui.last;
   toast.hidden = !r || !!inside;
+  toast.classList.toggle('keep', !!r?.keep);
   if (inside) toast.innerHTML = '';
   if (!r) { box.innerHTML = ''; return; }
   const face = r.natural === 20 ? ' crit' : r.natural === 1 ? ' fumble' : '';
@@ -660,7 +665,7 @@ function go() {
   else if (ui.page !== 'home') ui.invite = '';
   if (ui.page === 'play' || ui.page === 'world') lastPage[net.role === 'guest' ? 'play' : 'dm'] = location.hash;
   else if (ui.page !== 'join') lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
-  if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
+  if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, adding: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
   if (m && PARTS[m[2]]) document.getElementById(m[2])?.scrollIntoView();
 }
@@ -730,11 +735,19 @@ const change = {
   },
 };
 
-const game = gameTable({ $, esc, signed, dialog, dmHelp: () => dm.run('help') });
+const game = gameTable({ $, esc, signed, dialog, bin, gone, dmHelp: () => dm.run('help') });
 game.onRedraw(() => { if (['play', 'join', 'world'].includes(ui.page) || (ui.page === 'dm' && ['play', 'world'].includes(ui.tab))) render(); });
 const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage, worldPage: () => maps.startPage() });
-const maps = worldMaps({ $, esc, dialog, table: game, sketches: () => dm.sketches(), openSketch: (id) => dm.openSketch(id) });
+const maps = worldMaps({ $, esc, dialog, bin, gone, table: game, sketches: () => dm.sketches(), openSketch: (id) => dm.openSketch(id) });
 game.onNews(maps.news, maps.has);
+
+// Says what was deleted, with a way back, once the right page is open.
+function gone(name, undo, to) {
+  const say = () => record({ label: `${name} was deleted`, note: 'Tapped it by mistake?', keep: true, follow: [{ text: 'Undo', run: () => { undo(); ui.last = null; renderResult(); render(); } }] });
+  if (location.hash !== to && !(to === '#/' && !location.hash)) location.hash = to; else render();
+  // Opening a page clears old messages, so this one waits for it.
+  setTimeout(say, 60);
+}
 
 const act = {
   dm: (...args) => dm.run(...args),
@@ -744,6 +757,7 @@ const act = {
   health() { openSheet('health'); },
   shut() { $('#sheet').close(); },
   group(key) { ui.group = key; render(); },
+  addgear() { ui.adding = !ui.adding; render(); if (ui.adding) reveal('add-gear', 'nearest'); },
   part: (id) => reveal(id, 'start'),
   xp() { if (ui.tab === 'play') reveal('traits', 'start'); else location.hash = `#/c/${ui.id}/traits`; },
   account: accountDialog,
@@ -754,8 +768,20 @@ const act = {
   exportall: () => download('classless-characters.json', store.characters),
   export: () => download(fileName(current().name), current()),
   copy() { const ch = add({ ...current(), name: `${current().name} (copy)`.slice(0, 60) }); location.hash = `#/c/${ch.id}/play`; },
-  delete() { dialog(`Delete ${esc(current().name)}?`, '<p>This removes the character from this device and from your account. It cannot be undone.</p><div class="dialog-end"><button data-do="close">Keep</button><button class="danger" data-do="reallydelete">Delete</button></div>'); },
-  reallydelete() { const ch = current(); $('#dialog').close(); if (ch) remove(ch); location.hash = '#/'; },
+  delete(id) {
+    const ch = id ? find(id) : current();
+    if (!ch) return;
+    const playing = game.sitting(ch.id);
+    dialog(`Delete ${esc(ch.name)}?`, `<p>Everything ${esc(ch.name)} has learned and carries goes too.${playing ? ' They also leave the game they are in.' : ''}</p><div class="dialog-end"><button data-do="close">Keep</button><button class="danger" data-do="reallydelete:${ch.id}">Delete</button></div>`);
+  },
+  reallydelete(id) {
+    const ch = find(id);
+    $('#dialog').close();
+    if (!ch) return;
+    if (game.sitting(id)) game.leave();
+    remove(ch);
+    gone(ch.name, () => restore(ch), '#/');
+  },
   tray() { $('#tray .tray-result').innerHTML = ''; ui.last = null; ui.tray = !ui.tray; renderTray(); renderResult(); render(); },
   pool(d) {
     // Tapping d6 twice gives 2d6.
@@ -837,6 +863,7 @@ function giveItem(ch, data) {
   // Weapons are ready to use. Armor goes on only if nothing is worn yet.
   item.equipped = item.kind === 'weapon' || (['armor', 'shield'].includes(item.kind) && !ch.items.some((i) => i.kind === item.kind && i.equipped));
   ch.items.push(item);
+  ui.adding = false;
 }
 
 document.addEventListener('submit', (event) => {

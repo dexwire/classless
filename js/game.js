@@ -20,7 +20,7 @@ const MAX = 24, SEATED = 'classless.at-table';
 const PLAYER_TABS = [['map', 'Map', 'g.map'], ['act', 'Act', 'g.act'], ['me', 'Character', 'r.Human'], ['party', 'Party', 't.party'], ['log', 'Dice', 'k.roll']];
 const MASTER_TABS = [['map', 'Map', 'g.map'], ['build', 'Build', 'g.build'], ['people', 'Everyone', 't.party'], ['story', 'Story', 't.rumor'], ['log', 'Dice', 'k.roll']];
 
-export function gameTable({ $, esc, signed, dialog, dmHelp }) {
+export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
   const g = { tab: 'map', full: false, unit: null, aim: null, door: null, plans: [], opts: { place: '', size: '', shape: '', inside: 'surprise' }, placing: null, foe: '', carry: null, secrets: true, note: '', kind: 'things', page: '', read: 0, pop: 0, pad: 'hurt', plays: 'me', style: 'painted', mode: 0, done: new Set(), voter: null, duel: null, topic: '' };
   let games = null, gamesKey = '', world = null, foeTimer = 0, saveTimer = 0, noteTimer = 0, popTimer = 0, sentSheet = 0;
   const board = makeBoard(tap);
@@ -619,10 +619,18 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
       </section>`;
   }
   // Dungeons to go back to, and the lobby that is still open.
+  // Deletes dungeons and returns the way to bring them back.
+  function erase(ids) {
+    const was = all(), old = [...was.list], open = was.open;
+    if (ids.includes(open)) { clearTimeout(foeTimer); if (net.role === 'host') N.leave(true); was.open = null; world = null; N.setWorld(null); }
+    was.list = was.list.filter((w) => !ids.includes(w.id));
+    saveNow();
+    return () => { const now = all(); now.list = [...now.list, ...old.filter((w) => ids.includes(w.id) && !now.list.includes(w))].slice(0, MAX); if (!now.open && ids.includes(open)) now.open = open; saveNow(); };
+  }
   function carryOn(fits, title = 'Carry on') {
     const list = all().list.filter(fits);
     const now = running();
-    return `${now ? `<section class="panel still-open"><h2>${esc(now.name)} is still open</h2><p>Your players are waiting right where you left them.</p>${btn(`continue:${now.id}`, 'Back to the game', 'primary large')}</section>` : ''}${list.length ? `<section class="saved"><h2>${title}</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button></li>`).join('')}</ul></section>` : ''}`;
+    return `${now ? `<section class="panel still-open"><h2>${esc(now.name)} is still open</h2><p>Your players are waiting right where you left them.</p>${btn(`continue:${now.id}`, 'Back to the game', 'primary large')}</section>` : ''}${list.length ? `<section class="saved"><h2>${title}</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button>${bin(`game:delete:${w.id}`, w.name)}</li>`).join('')}</ul></section>` : ''}`;
   }
   const decorate = (el) => { for (const c of el.querySelectorAll('canvas[data-art]')) art(c); };
 
@@ -742,8 +750,11 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     storyfight() { const s = C.getTable().story, u = heroes()[0]; const r = u && W.roomOf(world, u); if (!r) { note('Add a player first.'); return; } change((w) => { const far = [...W.reach(w, u).values()].filter((c) => !c.taken && W.roomOf(w, c) === r).sort((a, b) => W.far(b, u) - W.far(a, u)); let i = 0; for (const [ref, n, boss] of C.sized(s.scenes[s.at].fight)) for (let k = 0; k < n; k++) W.addFoe(w, ref, far[i++ % far.length] || u, boss); W.startFight(w); }); if (!wide()) g.tab = 'map'; paint(); },
     settings,
     style(k) { change((w) => { w.style = k; }); settings(); },
-    delete() { dialog('Delete this game?', `<p>The map and everything in it will be gone. Characters are kept.</p><div class="dialog-end"><button data-do="close">Keep it</button>${btn('reallydelete', 'Delete', 'danger')}</div>`); },
-    reallydelete() { const id = world.id; $('#dialog').close(); clearTimeout(foeTimer); if (net.role) N.leave(true); all().list = all().list.filter((w) => w.id !== id); all().open = null; world = null; saveNow(); location.hash = mapLink(); },
+    delete(id = world?.id) {
+      const w = all().list.find((x) => x.id === id);
+      if (w) dialog(`Delete ${esc(w.name)}?`, `<p>Every room and everything in it goes too.${w.code && w.id === all().open ? ' Your players leave this lobby.' : ''} Characters are kept.</p><div class="dialog-end"><button data-do="close">Keep it</button>${btn(`reallydelete:${id}`, 'Delete', 'danger')}</div>`);
+    },
+    reallydelete(id) { const w = all().list.find((x) => x.id === id); $('#dialog').close(); if (!w) return; const inside = document.querySelector('.table-page'), back = erase([id]); gone(w.name, back, inside ? mapLink() : location.hash); },
     invite() { if (net.role !== 'host') N.host(world); save(); dialog('Invite your players', `<div id="lobby">${lobbyBody()}</div><div class="dialog-end"><button data-do="close">Done</button></div>`); },
     async share(_, el) { const url = N.inviteLink(net.code); try { if (navigator.share) await navigator.share({ title: `Join ${world.name}`, url }); else { await navigator.clipboard.writeText(url); el.textContent = 'Copied'; } } catch (error) { if (error?.name !== 'AbortError') { const r = document.createRange(); r.selectNodeContents($('.link')); getSelection().removeAllRanges(); getSelection().addRange(r); } } },
     kick(id) { const u = units().find((x) => x.owner === id); N.removeGuest(id); if (u) change((w) => W.removeUnit(w, u.id)); },
@@ -792,7 +803,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
 
   return {
     // What the world map page needs from the table.
-    wake, carryOn, panels: { story: () => storyPanel(), log: () => logPanel() },
+    wake, carryOn, erase, sitting: (id) => guest() && N.lastSeat()?.charId === id, panels: { story: () => storyPanel(), log: () => logPanel() },
     // Straight to wherever this character's party is. False when there is no such place.
     follow(id) {
       const jump = (to) => { location.replace(to); return true; };

@@ -88,6 +88,15 @@ export function add(data) {
   return ch;
 }
 
+// Takes a removed character back, newer than its removal so that this wins online too.
+export function restore(ch) {
+  if (find(ch.id)) return;
+  ch.updatedAt = Math.max(ch.updatedAt, store.deleted[ch.id] || 0);
+  delete store.deleted[ch.id];
+  store.characters.push(ch);
+  touch(ch);
+}
+
 export function remove(ch) {
   store.characters = store.characters.filter((c) => c !== ch);
   store.deleted[ch.id] = Math.max(Date.now(), ch.updatedAt + 1);
