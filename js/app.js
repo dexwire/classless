@@ -136,17 +136,19 @@ const STATUS = {
   offline: ['Offline, saved here', 'warn'], expired: ['Sign in again', 'call'], error: ['Not saved online', 'warn'],
 };
 
-// Switches between playing a character and running the game, and comes back to
-// the page that was open on each side.
-const lastPage = { play: '#/', dm: '#/dm/world' };
-const side = () => (ui.page === 'dm' ? `<a class="button primary side" href="${lastPage.play}">${icon('r.Human')}<span>Player</span></a>` : `<a class="button primary side" href="${lastPage.dm}">${icon('t.dm')}<span>Dungeon master</span></a>`);
+// The homepage has two sides: your characters, and the worlds you run.
+const atHome = () => ui.page === 'home' || (ui.page === 'dm' && ui.tab === 'world');
+const status = () => { const [label, tone] = store.saveFailed ? ['Not saved', 'warn'] : STATUS[cloud.status]; return [`<button class="status ${tone}" data-do="account">${label}</button>`, tone]; };
 
+// Every other page only has the way back, unless something could not be saved.
 function topbar() {
-  const [label, tone] = store.saveFailed ? ['Not saved', 'warn'] : STATUS[cloud.status];
-  return `<header class="topbar">
-    <a class="wordmark" href="#/">Classless</a>
-    <span class="topbar-end"><button class="help" data-do="help"><span class="wide">${ui.page === 'dm' ? 'How to run it' : 'How to play'}</span><span class="narrow">Help</span></button><button class="status ${tone}" data-do="account">${label}</button>${side()}</span>
-  </header>`;
+  const [button, tone] = status();
+  return `<header class="topbar">${atHome() ? '<a class="wordmark" href="#/">Classless</a>' : `<a class="button quiet to-home" href="${ui.page === 'dm' ? '#/dm/world' : '#/'}">‹ Home</a>${tone === 'warn' ? button : ''}`}</header>`;
+}
+function footer() {
+  const side = (to, pic, name, on) => `<a href="${to}"${on ? ' aria-current="page"' : ''}>${icon(pic)}<span>${name}</span></a>`;
+  return `<footer class="foot"><nav class="sides" aria-label="Who are you?">${side('#/', 'r.Human', 'Player', ui.page !== 'dm')}${side('#/dm/world', 't.dm', 'Dungeon master', ui.page === 'dm')}</nav>
+    <span class="foot-end"><button class="help" data-do="help">Help</button>${status()[0]}</span></footer>`;
 }
 
 // The sigil on the welcome page: a build that has wandered widely.
@@ -639,8 +641,8 @@ function render() {
   }
   const master = ui.page === 'dm';
   document.title = ch ? `${ch.name} · Classless` : master ? 'Dungeon master · Classless' : 'Classless';
-  document.body.className = ch || master ? 'on-character' : 'on-home';
-  app.innerHTML = ch ? character(ch) : master ? dm.page(topbar(), d20icon) : home();
+  document.body.className = atHome() ? 'on-home with-foot' : 'on-character';
+  app.innerHTML = (ch ? character(ch) : !master ? home() : atHome() ? `${topbar()}<main class="home dm-page dm-world"><h1 class="unseen">World</h1>${maps.startPage()}</main>` : dm.page(topbar(), d20icon)) + (atHome() ? footer() : '');
   if (master && ui.tab === 'play') game.decorate(app);
   if (master && ui.tab === 'world') maps.decorate(app);
   // Rebuilding the page drops focus, so put it back for keyboard users.
@@ -663,8 +665,6 @@ function go() {
   else Object.assign(ui, { page: 'home', id: null });
   if (ui.page === 'join') ui.invite = ui.code;
   else if (ui.page !== 'home') ui.invite = '';
-  if (ui.page === 'play' || ui.page === 'world') lastPage[net.role === 'guest' ? 'play' : 'dm'] = location.hash;
-  else if (ui.page !== 'join') lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
   if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, adding: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
   if (m && PARTS[m[2]]) document.getElementById(m[2])?.scrollIntoView();
@@ -737,7 +737,7 @@ const change = {
 
 const game = gameTable({ $, esc, signed, dialog, bin, gone, dmHelp: () => dm.run('help') });
 game.onRedraw(() => { if (['play', 'join', 'world'].includes(ui.page) || (ui.page === 'dm' && ['play', 'world'].includes(ui.tab))) render(); });
-const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage, worldPage: () => maps.startPage() });
+const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage });
 const maps = worldMaps({ $, esc, dialog, bin, gone, table: game, sketches: () => dm.sketches(), openSketch: (id) => dm.openSketch(id) });
 game.onNews(maps.news, maps.has);
 
@@ -964,7 +964,7 @@ go();
 renderTray();
 startCloud((charactersChanged) => {
   if (charactersChanged) go();
-  else { const old = $('.topbar'); if (old) old.outerHTML = topbar(); }
+  else { const old = $('.topbar'), foot = $('.foot'); if (old) old.outerHTML = topbar(); if (foot) foot.outerHTML = footer(); }
   if ($('#dialog').open && $('#dialog-title')?.textContent === 'Your saves') accountDialog();
 });
 

@@ -66,7 +66,6 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem max(1rem, env(safe-area-inset-left)); padding-top: max(0.6rem, env(safe-area-inset-top)); }
 .topbar button { white-space: nowrap; }
 #dialog-title { outline: none; }
-.topbar-end { display: flex; align-items: center; gap: 0.2rem; }
 .help { background: none; border-color: transparent; color: var(--primary); }
 .wordmark { font: 600 1.7rem/1 var(--display); color: var(--text); text-decoration: none; padding-block: 0.5rem; }
 .status { border-color: transparent; background: none; color: var(--muted); font-weight: 400; }
@@ -398,10 +397,6 @@ dialog > button { justify-self: start; }
 
 /* Dungeon master */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.narrow { display: none; }
-.side { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; margin-left: 0.4rem; }
-.side .icon { width: 1.3rem; height: 1.3rem; }
-.side:hover { background: color-mix(in oklab, var(--primary) 86%, var(--text)); }
 .dm-page { display: grid; gap: 1rem; min-width: 0; }
 .fight-bar { position: sticky; top: 3.9rem; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.6rem 0.8rem; border-radius: 0.8rem; background: var(--well); box-shadow: 0 6px 18px rgb(6 10 8 / 0.45); }
 .fight-bar p { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
@@ -525,16 +520,12 @@ dialog > button { justify-self: start; }
   html { scroll-padding-block: 1rem 6rem; }
 }
 @media (max-width: 40rem) {
-  .wide { display: none; } .narrow { display: inline; }
   .topbar { gap: 0.4rem; }
   #sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 1.2rem 1.2rem 0 0; border-width: 1px 0 0; padding-bottom: calc(1.4rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 26rem) {
-  .side { padding-inline: 0.7rem; margin-left: 0.1rem; }
-  .side .icon { display: none; }
   .wordmark { font-size: 1.45rem; }
   .topbar { padding-inline: 0.8rem; }
-  .status, .help { padding-inline: 0.45rem; }
 }
 @media (min-width: 46rem) {
   .tab-rolls { grid-template-columns: 1fr 1fr; align-items: start; }
@@ -655,7 +646,7 @@ dialog > button { justify-self: start; }
   .game.only-panel { grid-template: auto auto minmax(0, 1fr) / 0 minmax(0, 1fr); }
   .hint { bottom: 1rem; padding: 0.7rem 1rem; font-size: 1.125rem; } .turns { left: 1rem; top: 1rem; } .zoom { right: 1rem; top: 1rem; } .roll-pop { left: 1rem; top: 5.4rem; }
 }
-@media (max-width: 23rem) { .side { white-space: normal; max-width: 5.6rem; line-height: 1.05; text-align: center; padding-block: 0; } .node, .labels { font-size: 0.875rem; hyphens: auto; } .node { padding-inline: 0.1rem; } .choice strong { hyphens: auto; } .bars { gap: 0.3rem; } .bar { padding-inline: 0.4rem; } .bar b { font-size: 1.15rem; } }
+@media (max-width: 23rem) { .node, .labels { font-size: 0.875rem; hyphens: auto; } .node { padding-inline: 0.1rem; } .choice strong { hyphens: auto; } .bars { gap: 0.3rem; } .bar { padding-inline: 0.4rem; } .bar b { font-size: 1.15rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Deciding together, and the world map */
@@ -688,3 +679,12 @@ dialog > button { justify-self: start; }
 button.bar.xp.some:hover:not(:disabled) { background: var(--primary); }
 .people li, .saved li { position: relative; } .bin { position: absolute; top: 0.5rem; right: 0.5rem; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 0.7rem; background: rgb(0 0 0 / 0.25); color: inherit; } .bin .icon { width: 1.4rem; height: 1.4rem; } .bin:hover:not(:disabled) { background: var(--danger); }
 .person-name { padding-right: 2.6rem; } .saved .line { padding-right: 3.8rem; } .saved .bin { top: 50%; translate: 0 -50%; } .dialog-end { flex-wrap: wrap; }
+/* The homepage footer: who you are, help and saves */
+.to-home { margin-left: -0.8rem; color: var(--primary); font-weight: 700; }
+.with-foot #app { min-height: 100dvh; display: flex; flex-direction: column; } .with-foot #app > main { width: 100%; }
+.foot { position: sticky; bottom: 0; z-index: 10; margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.2rem 0.6rem; padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.sides { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: 0.8rem; background: var(--panel); }
+.sides a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 0.6rem; color: var(--text); font-weight: 700; text-decoration: none; white-space: nowrap; } .sides a:hover { background: var(--well); } .sides a[aria-current] { background: var(--primary); color: var(--on-primary); } .sides .icon { width: 1.3rem; height: 1.3rem; }
+.foot-end { display: flex; align-items: center; } .foot button { white-space: nowrap; }
+.with-foot .result { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+@media (max-width: 34rem) { .foot { justify-content: center; padding-inline: 0.5rem; } .sides { flex: 1 1 100%; } .sides a { flex: 1; justify-content: center; padding-inline: 0.4rem; } .foot button { min-height: 2.5rem; } .with-foot .result { bottom: calc(7.6rem + env(safe-area-inset-bottom)); } }
