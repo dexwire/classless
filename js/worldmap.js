@@ -12,7 +12,7 @@ const MASTER = [['map', 'Map', 'g.map'], ['build', 'Build', 'g.build'], ['party'
 const PLAYER = [['map', 'Map', 'g.map'], ['places', 'Places', 'g.place'], ['party', 'Party', 't.party']];
 const MAX = 12;
 
-export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
+export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSketch }) {
   const a = { tab: 'build', part: 'dungeons', making: false, full: false, sel: null, brush: '', wide: 1, placing: null, note: '', style: 'ink', size: 'medium', kind: '', ideas: [], among: null, past: [] };
   const { game, meet } = table;
   let data = null, dataKey = '', saveTimer = 0, noteTimer = 0, before = null, art = 0;
@@ -94,6 +94,7 @@ export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
   const wide = () => matchMedia('(min-width: 900px)').matches;
   const pic = (kind, v) => `<canvas data-map="${kind}:${v}"></canvas>`;
   const tile = (act, kind, v, name, on, extra = '') => btn(act, `${pic(kind, v)}<strong>${esc(name)}</strong>${extra}`, 'tile', ` aria-pressed="${!!on}"`);
+  const own = (m) => { const ids = new Set(m.sites.map((s) => s.game)); return table.dungeons().filter((d) => ids.has(d.id)).map((d) => d.id); };
   const linked = (s) => (s?.game ? table.dungeons().find((d) => d.id === s.game) : null) || null;
   const kindOf = (s) => (s.k === 'dungeon' ? PLACES[s.place]?.name || 'Dungeon' : s.k === 'label' ? 'Name of a region' : A.KINDS[s.k]);
   const here = (s) => map().party && map().party.x === s.x && map().party.y === s.y;
@@ -111,7 +112,7 @@ export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
       ${into && !d ? `<label>What is inside<select data-change="map:inside">${Object.entries(PLACES).map(([k, p]) => `<option value="${k}"${k === (s.place || A.FITS[s.k] || 'crypt') ? ' selected' : ''}>${p.name}</option>`).join('')}</select></label>` : ''}
       ${s.k === 'label' ? '' : `<label>Your notes<textarea rows="3" maxlength="2000" data-input="map:note" data-keep="map-note-${s.id}" placeholder="Only you see this">${esc(s.note)}</textarea></label>`}
       <label class="check"><input type="checkbox" data-change="map:hidden"${s.hidden ? ' checked' : ''} /><span>Keep it secret<small>Players do not see it on the map.</small></span></label>
-      <div class="row wrap">${btn(`move:${s.id}`, 'Move', 'calm')}${btn(`remove:${s.id}`, 'Remove from the map', 'danger')}</div>`;
+      <div class="row wrap">${btn(`move:${s.id}`, 'Move', 'calm')}${btn(`remove:${s.id}`, 'Remove from the map', d ? 'calm' : 'danger')}${d ? `<button class="danger" data-do="game:delete:${d.id}">Delete this dungeon</button>` : ''}</div>`;
   }
 
   const undo = () => btn('undo', 'Undo', 'calm', a.past.length ? '' : ' disabled');
@@ -238,14 +239,13 @@ export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
       <div class="ideas-maps">${a.ideas.map((m, i) => btn(`choose:${i}`, `${pic('idea', i)}<strong>${esc(m.name)}</strong>`, 'plan')).join('')}</div>
       <div class="row wrap">${btn('others', 'Three others', 'primary')}${btn('kinds', 'Back', 'calm')}</div></section>`;
     const onMap = new Set(list.flatMap((m) => m.sites.map((s) => s.game)).filter(Boolean)), loose = table.carryOn((w) => !onMap.has(w.id), 'Dungeons that are not on a map');
-    const tools = `<section class="side-tools"><h2>Other things</h2><div class="tool-row">${[['play', 'Quick dungeon, no world', 't.door'], ['story', 'Stories', 't.rumor'], ['fight', 'Fight helper', 't.fight'], ['dungeon', 'Paper sketches', 't.dungeon']].map(([k, n, p]) => `<a class="button calm with-icon" href="#/dm/${k}">${icon(p)}<span>${n}</span></a>`).join('')}</div></section>`;
-    return `${list.length ? `<section class="saved"><h2>Your worlds</h2><ul class="fighters">${[...list].sort((x, y) => y.updatedAt - x.updatedAt).map((m) => `<li>${btn(`open:${m.id}`, `${icon('g.globe')}<span><strong>${esc(m.name)}</strong><small>${m.sites.filter((s) => s.k !== 'label').length} places</small></span>`, 'line')}</li>`).join('')}</ul></section>` : ''}
+    return `${list.length ? `<section class="saved"><h2>Your worlds</h2><ul class="fighters">${[...list].sort((x, y) => y.updatedAt - x.updatedAt).map((m) => `<li>${btn(`open:${m.id}`, `${icon('g.globe')}<span><strong>${esc(m.name)}</strong><small>${m.sites.filter((s) => s.k !== 'label').length} places</small></span>`, 'line')}${bin(`map:delete:${m.id}`, m.name)}</li>`).join('')}</ul></section>` : ''}
       ${!a.making && (list.length || loose) ? `<div class="row wrap">${btn('create', `${icon('start')}<span>Create a world</span>`, `${list.length ? 'calm' : 'primary large'} with-icon`)}</div>${loose}` : `<section class="center-stage begin">${loose ? btn('create', 'Back', 'quiet') : ''}<h2 class="prompt-title">What does your world look like?</h2>
         <div class="styles" role="group" aria-label="Art style">${Object.entries(STYLES).map(([k, n]) => btn(`style:${k}`, `${pic('style', k)}<strong>${n}</strong>`, 'style', ` aria-pressed="${a.style === k}"`)).join('')}</div>
         <div class="switch" role="group" aria-label="Size">${Object.entries(A.WIDTHS).map(([k, [n]]) => btn(`size:${k}`, n, '', ` aria-pressed="${a.size === k}"`)).join('')}</div>
         <div class="tiles places">${Object.entries(A.WORLDS).map(([k, n]) => btn(`kind:${k}`, `${icon(WORLD_PIC[k][0])}<strong>${n}</strong>`, 'tile', ` style="--hue:${WORLD_PIC[k][1]}"`)).join('')}</div>
         <div class="row wrap">${btn('blank', 'Start with an empty sea', 'calm')}</div>
-      </section>`}${tools}`;
+      </section>`}`;
   }
   const WORLD_PIC = { continent: ['g.land', 110], island: ['p.forest', 150], islands: ['p.ship', 210], coast: ['t.water', 230], inland: ['g.place', 70], north: ['p.ice', 215], desert: ['p.desert', 60], ash: ['t.fire', 30] };
   // Previews take a moment each, so they appear one after another.
@@ -270,7 +270,7 @@ export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
       <label>Name of this world<input maxlength="60" value="${esc(m.name)}" data-input="map:title" /></label>
       <label class="check"><input type="checkbox" data-change="map:names"${m.names ? ' checked' : ''} /><span>Names on the map</span></label>
       <div class="row wrap">${btn('picture', 'Save as a picture', 'calm')}</div>
-      <div class="dialog-end">${btn('delete', 'Delete this world', 'danger')}<button class="primary" data-do="close">Done</button></div>`);
+      <div class="dialog-end">${btn(`delete:${m.id}`, 'Delete this world', 'danger')}<button class="primary" data-do="close">Done</button></div>`);
     pictures($('#dialog'));
   }
 
@@ -315,8 +315,20 @@ export function worldMaps({ $, esc, dialog, table, sketches, openSketch }) {
     settings,
     restyle(k) { mine().style = k; view.fresh(); changed(); settings(); },
     picture() { const m = mine(); atlasPicture({ ...m, sites: m.sites.filter((s) => !s.hidden) }).toBlob((blob) => { const url = URL.createObjectURL(blob); Object.assign(document.createElement('a'), { href: url, download: `${m.name}.png` }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }); },
-    delete() { dialog('Delete this world?', `<p>The map will be gone. The dungeons on it are kept under Play.</p><div class="dialog-end"><button data-do="close">Keep it</button>${btn('reallydelete', 'Delete', 'danger')}</div>`); },
-    reallydelete() { const d = all(); mine().shared = false; share(); d.list = d.list.filter((m) => m.id !== d.open); d.open = null; $('#dialog').close(); saveNow(); location.hash = '#/dm/world'; },
+    delete(id) {
+      const m = all().list.find((x) => x.id === id), n = m ? own(m).length : 0;
+      if (m) dialog(`Delete ${esc(m.name)}?`, `<p>The whole map goes, with every place on it.${n ? ` ${n === 1 ? 'One dungeon' : `${n} dungeons`} you built there can stay.` : ''} Characters are kept.</p><div class="dialog-end"><button data-do="close">Keep it</button>${n ? btn(`reallydelete:${id}`, 'Delete the map only', 'danger') : ''}${btn(`reallydelete:${id}:all`, n ? 'Delete everything' : 'Delete', 'danger')}</div>`);
+    },
+    reallydelete(id, more) {
+      const d = all(), m = d.list.find((x) => x.id === id), open = d.open;
+      $('#dialog').close();
+      if (!m) return;
+      const dungeons = more ? table.erase(own(m)) : null;
+      if (open === id) { const w = game(); if (w?.atlas) { w.atlas = null; table.touched(); } d.open = null; }
+      d.list = d.list.filter((x) => x !== m);
+      saveNow();
+      gone(m.name, () => { d.list.unshift(m); d.open ||= open; dungeons?.(); saveNow(); }, '#/dm/world');
+    },
     // Start page
     style(k) { a.style = k; table.redraw(); },
     size(k) { a.size = k; table.redraw(); },
