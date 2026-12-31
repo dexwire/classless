@@ -692,3 +692,12 @@ button.bar.xp.some:hover:not(:disabled) { background: var(--primary); }
 .in-game { border-inline-start: 4px solid hsl(var(--hue, 150) 80% 60%); padding-inline-start: 0.7rem; }
 .always { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; } .always small { display: block; }
 .hint button.primary small { color: inherit; opacity: 0.8; }
+
+/* The three stages of a world */
+.stages { position: absolute; z-index: 2; top: 0.5rem; left: 0.5rem; display: flex; gap: 0.15rem; padding: 0.2rem; border-radius: 0.8rem; background: rgb(24 35 30 / 0.92); } .stages:empty { display: none; }
+.stages button { display: flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0 0.6rem; border-radius: 0.6rem; background: none; } .stages button:hover { background: var(--well); } .stages button[aria-current] { background: var(--primary); color: var(--on-primary); } .stages .icon { width: 1.2rem; height: 1.2rem; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.8rem; width: 100%; max-width: 38rem; margin-inline: auto; } .ways .tile { padding: 1.4rem 1rem; } .ways strong { font-size: 1.4rem; } .ways small { margin: 0; }
+.stage-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem 1.4rem; margin: 0; padding: 0; list-style: none; } .stage-list li { display: flex; align-items: center; gap: 0.5rem; } .stage-list .icon { width: 1.5rem; height: 1.5rem; color: var(--primary); }
+.world-page .plan canvas { width: 100%; height: auto; border-radius: 0.6rem; } .world-page .plan { padding: 0.35rem; }
+@media (min-width: 900px) { .stages { top: 1rem; left: 1rem; } }
+.world-page .plans { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
