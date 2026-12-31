@@ -141,6 +141,7 @@ export function makeBoard(onTap) {
     if (world.dark && !ink) light(now, rooms, units);
     else if (ink) { const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.hypot(w, h) * 0.6); g.addColorStop(0, 'rgb(90 55 20 / 0)'); g.addColorStop(1, 'rgb(90 55 20 / 0.35)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
     if (ink || ui.master) names(rooms, ink);
+    for (const v of ui.marks || []) mark(v, now);
     for (const { u, at: [ux, uy, hop] } of units) token(u, ux, uy, hop, now);
     if (ui.pick) { const [x, y] = toScreen(ui.pick.x, ui.pick.y); c.strokeStyle = '#ffc233'; c.lineWidth = 3; c.beginPath(); c.roundRect(x + 2, y + 2, z - 4, z - 4, z * 0.14); c.stroke(); }
     if (cursor && document.activeElement === canvas) { const [x, y] = toScreen(cursor.x, cursor.y); c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([6, 4]); c.strokeRect(x + 2, y + 2, z - 4, z - 4); c.setLineDash([]); }
@@ -202,6 +203,16 @@ export function makeBoard(onTap) {
       if (u.kind === 'hero' || ui.unit === u.id || aimed) { c.font = `700 ${Math.max(11, z * 0.2)}px "Alegreya Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'top'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgb(12 8 20 / 0.85)'; c.strokeText(u.name, x, by + z * 0.13); c.fillStyle = '#fff'; c.fillText(u.name, x, by + z * 0.13); }
       u.conditions.slice(0, 4).forEach((name, i) => { c.fillStyle = '#c86bff'; c.strokeStyle = '#1b1230'; c.lineWidth = 2; c.beginPath(); c.arc(x + z * 0.36 * big, y - z * 0.34 + i * z * 0.17, z * 0.07, 0, 7); c.fill(); c.stroke(); });
     }
+  }
+
+  // A door the party can vote for, with the votes it has so far.
+  function mark(v, now) {
+    const z = cam.z, [x, y] = toScreen(v.x + 0.5, v.y + 0.5), beat = still() ? 0.5 : 0.5 + 0.5 * Math.sin(now / 260), col = v.mine ? '#54f096' : '#ff5db1';
+    for (const [s, n] of [['#160d22', 7], [col, 4]]) { c.strokeStyle = s; c.lineWidth = n; c.beginPath(); c.arc(x, y, z * (0.56 + beat * 0.08), 0, 7); c.stroke(); }
+    if (!v.n) return;
+    const r = Math.max(11, z * 0.24), bx = x + z * 0.45, by = y - z * 0.45;
+    c.fillStyle = col; c.beginPath(); c.arc(bx, by, r, 0, 7); c.fill(); c.strokeStyle = '#160d22'; c.lineWidth = 2.5; c.stroke();
+    c.fillStyle = '#160d22'; c.font = `800 ${r * 1.35}px "Alegreya Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v.n, bx, by + 1);
   }
 
   function effect(e, k) {

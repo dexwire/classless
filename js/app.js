@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { store, find, add, remove, reread, touch, clean, cleanItem, newId } from './store.js';
 import { dungeonMaster, DM_PAGES } from './dm.js';
 import { gameTable } from './game.js';
+import { worldMaps } from './worldmap.js';
 import { net, readCode } from './net.js';
 import { cloud, start as startCloud, signIn, signOut } from './cloud.js';
 
@@ -16,7 +17,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const TABS = [['play', 'Abilities', 'k.hurt'], ['rolls', 'Rolls', 'k.roll'], ['traits', 'Grow', 'start'], ['gear', 'Gear', 'cra'], ['story', 'Story', 'int']];
+const TABS = [['play', 'Abilities', 'k.hurt'], ['sheet', 'Character', 'r.Human'], ['map', 'Map', 'g.map']];
+// Parts of those pages that have an address of their own.
+const PARTS = { traits: 'play', rolls: 'sheet', gear: 'sheet', story: 'sheet' };
 const START_XP = 3;
 const IDEAS = ['heal', 'fire', 'shield', 'hide', 'summon', 'beast', 'smite', 'song', 'trap', 'poison'];
 const COMMON_ITEMS = [
@@ -135,7 +138,7 @@ const STATUS = {
 
 // Switches between playing a character and running the game, and comes back to
 // the page that was open on each side.
-const lastPage = { play: '#/', dm: '#/dm/play' };
+const lastPage = { play: '#/', dm: '#/dm/world' };
 const side = () => (ui.page === 'dm' ? `<a class="button primary side" href="${lastPage.play}">${icon('r.Human')}<span>Player</span></a>` : `<a class="button primary side" href="${lastPage.dm}">${icon('t.dm')}<span>Dungeon master</span></a>`);
 
 function topbar() {
@@ -194,14 +197,14 @@ function character(ch) {
   const pct = (n, max) => (max ? Math.round((n / max) * 100) : 0);
   return `${topbar()}<div class="character">
     <header class="who" style="--hue:${lead?.hue ?? 130}">
-      ${sigil(ch, ui.tab === 'traits' && ui.trail?.length ? NODES.get(ui.trail.at(-1)).paths : null)}
+      ${sigil(ch, ui.tab === 'play' && ui.trail?.length ? NODES.get(ui.trail.at(-1)).paths : null)}
       <div class="who-text">
         <h1>${esc(ch.name)}</h1>
         <p>${esc([ch.ancestry, ch.origin].filter(Boolean).join(', '))}</p>
         <div class="bars">
           <button class="bar hp" data-do="health" aria-label="Health ${ch.hp} of ${d.maxHp}. Change health or rest" style="--fill:${pct(ch.hp, d.maxHp)}%"><span>Health</span><b>${ch.hp}<small>/${d.maxHp}${ch.temp ? ` +${ch.temp}` : ''}</small></b></button>
           <button class="bar mp" data-do="health" aria-label="Magic ${ch.mp} of ${d.maxMp}. Change magic or rest" style="--fill:${pct(ch.mp, d.maxMp)}%"><span>Magic</span><b>${ch.mp}<small>/${d.maxMp}</small></b></button>
-          <a class="bar xp${ch.xp ? ' some' : ''}" href="#/c/${ch.id}/traits"><span>XP</span><b>${ch.xp}</b></a>
+          <button class="bar xp${ch.xp ? ' some' : ''}" data-do="xp"><span>XP</span><b>${ch.xp}</b></button>
         </div>
       </div>
     </header>
@@ -210,7 +213,7 @@ function character(ch) {
       <button class="dice-toggle" data-do="tray" aria-expanded="${ui.tray}">${d20icon}<span>Dice</span></button>
     </nav>
     ${ch.resting ? `<div class="resting"><p><b>Resting.</b> You can trade abilities back for XP until you set off.</p><button data-do="wake">Set off</button></div>` : ''}
-    <main class="tab-${ui.tab}">${{ play, rolls, traits, gear, story }[ui.tab](ch, d)}</main>
+    <main class="tab-${ui.tab}">${{ play: abilities, sheet, map: whereabouts }[ui.tab](ch, d)}</main>
   </div>`;
 }
 
@@ -222,6 +225,14 @@ const modeMark = (m) => (m ? `<i class="${m > 0 ? 'adv' : 'dis'}">${m > 0 ? 'bes
 // learned abilities because at the table they are the same thing: an option.
 const GROUPS = [['fight', 'Fight', ['hurt', 'control']], ['help', 'Heal and protect', ['heal', 'guard']], ['do', 'Everything else', ['use']], ['always', 'Always on', []]];
 const groupOf = (a) => (isAction(a) ? GROUPS.find((g) => g[2].includes(kind(a)))?.[0] || 'do' : 'always');
+
+// What you can do, and right below it, what you could learn next.
+const abilities = (ch, d) => `<div class="tab-play">${play(ch, d)}</div><section class="tab-traits" id="traits" aria-label="Learn something new"><h2 class="part-title">Learn something new</h2>${traits(ch, d)}</section>`;
+const sheet = (ch, d) => `<div class="chips jump" role="group" aria-label="Jump to">${[['rolls', 'Rolls', 'k.roll'], ['gear', 'Gear', 'cra'], ['story', 'Story', 'int']].map(([k, n, p]) => `<button class="chip with-icon" data-do="part:${k}">${icon(p)}${n}</button>`).join('')}</div>
+  <section class="tab-rolls" id="rolls" aria-label="Rolls">${rolls(ch, d)}</section><h2 class="part-title" id="gear">Gear</h2><section class="tab-gear" aria-label="Gear">${gear(ch, d)}</section><h2 class="part-title" id="story">Story</h2><section class="tab-story" aria-label="Story">${story(ch, d)}</section>`;
+// Only seen when there is no game to go back to.
+const whereabouts = (ch) => `<section class="center-stage"><h2 class="prompt">${esc(ch.name)} is not in a game yet</h2><p class="muted">Once you are playing, this button takes you straight to the dungeon or the world map, wherever your party is.</p>
+  <div class="row wrap"><a class="button primary large" href="#/join/">Join a friend’s game</a><button class="calm" data-do="game:alone:${ch.id}">Explore a dungeon on your own</button></div></section>`;
 
 function play(ch, d) {
   const tiles = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
@@ -235,7 +246,7 @@ function play(ch, d) {
   const shown = GROUPS.filter(([key]) => tiles[key].length);
   const filter = d.owned.length > 9 && shown.length > 1;
   const only = filter && shown.some(([key]) => key === ui.group) ? ui.group : '';
-  const more = `<li><a class="tile more" href="#/c/${ch.id}/traits">${icon('start')}<strong>${d.owned.length ? 'Learn more' : 'Learn your first ability'}</strong><small>${ch.xp} XP to spend</small></a></li>`;
+  const more = `<li><button class="tile more" data-do="part:traits">${icon('start')}<strong>${d.owned.length ? 'Learn more' : 'Learn your first ability'}</strong><small>${ch.xp} XP to spend</small></button></li>`;
   return `${ch.hp === 0 ? `<section class="panel">${dying(ch)}</section>` : ''}
   ${filter ? `<div class="chips" role="group" aria-label="Show">${[['', 'All'], ...shown].map(([key, name]) => `<button class="chip" data-do="group:${key}" aria-pressed="${only === key}">${name}</button>`).join('')}</div>` : ''}
   ${shown.filter(([key]) => !only || key === only).map(([key, name], i) => `<section class="group"><h2>${name}</h2><ul class="tiles">${tiles[key].join('')}${!i && !only ? more : ''}</ul></section>`).join('')}`;
@@ -365,7 +376,7 @@ function traits(ch, d) {
     <div class="row wrap"><button class="primary" data-do="learn:${steps[0].id}"${ch.xp < steps[0].cost ? ' disabled' : ''}>Learn ${steps[0].name}</button><button class="quiet" data-do="show:${goal.id}">Show me</button><button class="quiet" data-do="cleargoal">Clear goal</button></div></section>` : ''}
   <section class="grow" aria-label="Choose an ability">${ui.query.trim() ? results(ch) : tree(ch)}</section>
   <section class="aside">
-    <div class="panel"><h2>${ch.xp} XP to spend</h2><p>Your dungeon master hands out XP as you play. Add it here.</p>${xpForm()}
+    <div class="panel"><h2>Add XP</h2><p>Your dungeon master hands out XP as you play. Add it here.</p>${xpForm()}
       ${d.nextRank ? `<p class="muted">Spend ${d.nextRank[0] - d.spent} more XP and your skill bonus rises to +${d.nextRank[1]}.</p>` : ''}</div>
     <div class="panel"><label class="search">Know what you want?<input type="search" data-input="query" data-keep="query" value="${esc(ui.query)}" placeholder="Search, like “heal”" autocomplete="off" /></label>
       <div class="chips ideas">${IDEAS.map((w) => `<button class="chip" data-do="idea:${w}" aria-pressed="${ui.query === w}">${w}</button>`).join('')}</div></div>
@@ -584,10 +595,10 @@ function dialog(title, body) {
 const HELP = `<ol class="how">
   <li>${icon('cha')}<p><b>One of you is the dungeon master.</b> They tell the story and play everyone you meet. The rest of you play one character each.</p></li>
   <li>${icon('start')}<p><b>Say what you want to do.</b> “I climb the wall.” “I ask the guard about the key.” If it is easy, it just happens.</p></li>
-  <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Rolls page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
+  <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Character page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
   <li>${icon('wpn')}<p><b>In a fight, take turns.</b> Move, then do one thing: tap it on the Abilities page. To hit, your roll must reach the enemy’s armor. Then roll damage.</p></li>
   <li>${icon('con')}<p><b>At 0 health you fall.</b> Friends can heal you. Resting brings your health and magic back. Tap your health bar to change it or rest.</p></li>
-  <li>${icon('mag')}<p><b>Spend XP to grow.</b> The dungeon master hands it out as you play. On the Grow page, buy any ability you like.</p></li>
+  <li>${icon('mag')}<p><b>Spend XP to grow.</b> The dungeon master hands it out as you play. Below your abilities, buy any new one you like.</p></li>
 </ol><div class="dialog-end"><button class="primary" data-do="close">Got it</button></div>`;
 
 function accountDialog() {
@@ -613,11 +624,12 @@ function render() {
   const range = keep && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
   const ch = ui.page === 'character' ? current() : null;
   if (ui.page === 'character' && !ch) { location.hash = '#/'; return; }
-  if (ui.page === 'play' || ui.page === 'join') {
-    document.title = 'The table · Classless';
-    document.body.className = ui.page === 'play' ? 'on-table' : 'on-home';
-    app.innerHTML = ui.page === 'play' ? game.page(topbar()) : game.joinPage(topbar(), ui.code);
+  if (['play', 'world', 'join'].includes(ui.page)) {
+    document.title = `${ui.page === 'world' ? 'World map' : 'The table'} · Classless`;
+    document.body.className = ui.page === 'join' ? 'on-home' : 'on-table';
+    app.innerHTML = ui.page === 'play' ? game.page(topbar()) : ui.page === 'world' ? maps.page(topbar()) : game.joinPage(topbar(), ui.code);
     game.mount();
+    maps.mount();
     return;
   }
   const master = ui.page === 'dm';
@@ -625,6 +637,7 @@ function render() {
   document.body.className = ch || master ? 'on-character' : 'on-home';
   app.innerHTML = ch ? character(ch) : master ? dm.page(topbar(), d20icon) : home();
   if (master && ui.tab === 'play') game.decorate(app);
+  if (master && ui.tab === 'world') maps.decorate(app);
   // Rebuilding the page drops focus, so put it back for keyboard users.
   const again = keep ? app.querySelector(`[data-keep="${keep}"]`) : act ? [...app.querySelectorAll('[data-do]')].find((e) => e.dataset.do === act) : null;
   again?.focus({ preventScroll: true });
@@ -636,17 +649,20 @@ function go() {
   const m = location.hash.match(/^#\/c\/([\w-]+)\/(\w+)$/);
   const before = `${ui.page}${ui.id}${ui.tab}`;
   if (m && m[1] !== ui.id) Object.assign(ui, { trail: null, pick: null, query: '' });
-  if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: TABS.some(([k]) => k === m[2]) ? m[2] : 'play' });
-  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_PAGES.includes(tab) ? tab : 'play' }); }
+  if (m && m[2] === 'map' && find(m[1]) && game.follow(m[1])) return;
+  if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: PARTS[m[2]] || (TABS.some(([k]) => k === m[2]) ? m[2] : 'play') });
+  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_PAGES.includes(tab) ? tab : 'world' }); }
   else if (location.hash === '#/play') Object.assign(ui, { page: 'play', id: null, tab: '' });
+  else if (location.hash === '#/world') Object.assign(ui, { page: 'world', id: null, tab: '' });
   else if (location.hash.startsWith('#/join')) Object.assign(ui, { page: 'join', id: null, tab: '', code: readCode(location.hash.slice(6)) });
   else Object.assign(ui, { page: 'home', id: null });
   if (ui.page === 'join') ui.invite = ui.code;
   else if (ui.page !== 'home') ui.invite = '';
-  if (ui.page === 'play') lastPage[net.role === 'guest' ? 'play' : 'dm'] = '#/play';
+  if (ui.page === 'play' || ui.page === 'world') lastPage[net.role === 'guest' ? 'play' : 'dm'] = location.hash;
   else if (ui.page !== 'join') lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
   if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
+  if (m && PARTS[m[2]]) document.getElementById(m[2])?.scrollIntoView();
 }
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -677,7 +693,7 @@ const change = {
     // Move on to what this ability just opened.
     const next = a.path.abilities.find((b) => b.needs === a && R.canLearn(ch, b));
     if (next && a.step) ui.pick = next.id;
-    record({ label: `Learned ${a.name}`, note: `It is on your Abilities page. ${ch.xp} XP left.`, follow: [{ text: 'See it', run: () => openSheet('ability', a.id) }, { text: 'Undo', run: () => { if (R.refund(ch, a)) { touch(ch); ui.last = null; renderResult(); render(); } } }] });
+    record({ label: `Learned ${a.name}`, note: `It is with your other abilities now. ${ch.xp} XP left.`, follow: [{ text: 'See it', run: () => openSheet('ability', a.id) }, { text: 'Undo', run: () => { if (R.refund(ch, a)) { touch(ch); ui.last = null; renderResult(); render(); } } }] });
   },
   refund(ch, id) {
     const a = ABILITIES.get(id);
@@ -715,16 +731,21 @@ const change = {
 };
 
 const game = gameTable({ $, esc, signed, dialog, dmHelp: () => dm.run('help') });
-game.onRedraw(() => { if (['play', 'join'].includes(ui.page) || (ui.page === 'dm' && ui.tab === 'play')) render(); });
-const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage });
+game.onRedraw(() => { if (['play', 'join', 'world'].includes(ui.page) || (ui.page === 'dm' && ['play', 'world'].includes(ui.tab))) render(); });
+const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage, worldPage: () => maps.startPage() });
+const maps = worldMaps({ $, esc, dialog, table: game, sketches: () => dm.sketches(), openSketch: (id) => dm.openSketch(id) });
+game.onNews(maps.news, maps.has);
 
 const act = {
   dm: (...args) => dm.run(...args),
   game: (name, ...args) => (name === 'rejoin' ? game.rejoin() : game.run(name, ...args)),
+  map: (...args) => maps.run(...args),
   open(type, id) { openSheet(type, id); },
   health() { openSheet('health'); },
   shut() { $('#sheet').close(); },
   group(key) { ui.group = key; render(); },
+  part: (id) => reveal(id, 'start'),
+  xp() { if (ui.tab === 'play') reveal('traits', 'start'); else location.hash = `#/c/${ui.id}/traits`; },
   account: accountDialog,
   close: () => $('#dialog').close(),
   signin: signIn,
@@ -789,7 +810,7 @@ const forms = {
     const ch = add({ v: 2, name: data.get('name').trim(), ancestry: race, origin: data.get('origin').trim(), hp: 20, xp: START_XP });
     Object.assign(ui, { creating: false, sheet: null, group: '', trail: null, pick: null, query: '' });
     // Somebody who followed an invite goes straight back to it.
-    location.hash = ui.invite ? `#/join/${ui.invite}` : `#/c/${ch.id}/traits`; },
+    location.hash = ui.invite ? `#/join/${ui.invite}` : `#/c/${ch.id}/play`; },
   hp(data, how, ch) {
     const n = Math.max(0, Math.min(999, Math.trunc(+data.get('amount')) || 0));
     if (how === 'damage') R.damage(ch, n);
@@ -839,6 +860,7 @@ document.addEventListener('submit', (event) => {
 document.addEventListener('input', (event) => {
   const [kind, key, ...more] = (event.target.dataset.input || '').split(':');
   if (kind === 'dm') { dm.input([key, ...more], event.target); return; }
+  if (kind === 'map') { maps.input([key, ...more], event.target); return; }
   if (kind === 'game') { game.input([key, ...more], event.target); return; }
   if (kind === 'pool') { ui.pool = event.target.value; return; }
   if (kind === 'query') { ui.query = event.target.value; render(); return; }
@@ -851,6 +873,7 @@ document.addEventListener('input', (event) => {
 document.addEventListener('change', async (event) => {
   const { change: kind, input } = event.target.dataset;
   if (kind?.startsWith('game:')) { game.changed(kind.split(':').slice(1), event.target); return; }
+  if (kind?.startsWith('map:')) { maps.changed(kind.split(':').slice(1), event.target); return; }
   if (kind?.startsWith('dm:')) { dm.changed(kind.split(':').slice(1), event.target); return; }
   if (kind === 'kind') { ui.itemKind = event.target.value; const typed = $('[data-keep="item-name"]').value; render(); $('[data-keep="item-name"]').value = typed; }
   if (kind === 'common' && event.target.value !== '') {
@@ -906,10 +929,10 @@ matchMedia('(min-width: 1100px)').addEventListener('change', renderTray);
 addEventListener('storage', (event) => {
   if (game.moved()) return;
   if (game.seated()) { if (event.key === store.key) reread(); return; }
-  if (event.key === store.key || event.key === dm.key() || event.key === game.key()) location.reload();
+  if (event.key === store.key || event.key === dm.key() || event.key === game.key() || event.key === maps.key()) location.reload();
 });
 
-if (location.hash === '#/play') game.resume();
+if (['#/play', '#/world'].includes(location.hash)) game.resume();
 go();
 renderTray();
 startCloud((charactersChanged) => {

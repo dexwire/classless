@@ -10,6 +10,8 @@ import { ABILITIES, DISCIPLINES } from './traits.js';
 import { RACES } from './sigil.js';
 import { enemy } from './campaign.js';
 import { newId, num, str, safeId, clean, cleanItem } from './store.js';
+import * as V from './decide.js';
+import { clean as cleanAtlas } from './atlas.js';
 import * as R from './rules.js';
 import * as D from './dice.js';
 
@@ -324,7 +326,7 @@ export function ideas(w, door, opts = {}) {
 }
 
 export function newWorld({ name = 'The descent', place = 'crypt', style = 'painted' } = {}) {
-  const w = { v: 1, id: newId(), name, place, style, floor: 1, rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, auto: { rooms: false, foes: true }, grid: true, dark: true, code: '', started: Date.now() };
+  const w = { v: 1, id: newId(), name, place, style, floor: 1, rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, atlas: null, vote: null, hands: null, agreed: null, away: [], auto: { rooms: false, foes: true, votes: true }, grid: true, dark: true, code: '', started: Date.now() };
   first(w);
   return w;
 }
@@ -335,7 +337,7 @@ function first(w) {
 }
 // A new floor or a new place. The party goes along, everything else stays behind.
 export function travel(w, place) {
-  Object.assign(w, { place, floor: w.floor + 1, rooms: [], doors: [], props: [], units: w.units.filter((u) => u.kind === 'hero'), mode: 'explore', round: 0, turn: null, order: [], ask: null });
+  Object.assign(w, { place, floor: w.floor + 1, rooms: [], doors: [], props: [], units: w.units.filter((u) => u.kind === 'hero'), mode: 'explore', round: 0, turn: null, order: [], ask: null, vote: null, agreed: null });
   first(w);
   for (const u of w.units) { u.x = null; }
   for (const u of w.units) Object.assign(u, freeNear(w, middle(w.rooms[0])) || { x: 0, y: 0 });
@@ -406,9 +408,24 @@ export function setSheet(w, character) {
   refresh(w, u);
   return true;
 }
+// The same party walks out of one dungeon and into another.
+export function moveParty(from, to) {
+  if (from === to) return;
+  if (from.mode === 'fight') calm(from);
+  to.n = Math.max(to.n, from.n) + 1;
+  Object.assign(to, { code: from.code || to.code, scene: null, vote: null, agreed: null, hands: null, atlas: from.atlas || to.atlas });
+  for (const old of from.units.filter((u) => u.kind === 'hero')) {
+    const u = addHero(to, from.sheets[old.charId], old.owner);
+    if (u) { u.hue = old.hue; u.look = old.look; }
+  }
+  for (const u of from.units.filter((x) => x.kind === 'hero')) delete from.sheets[u.charId];
+  Object.assign(from, { units: from.units.filter((u) => u.kind !== 'hero'), code: '', vote: null, hands: null, agreed: null, ask: null });
+  if (to.units.some((u) => u.kind === 'hero')) say(to, '', `The party arrives at ${to.name}.`, { tone: 'scene' });
+}
 export function removeUnit(w, id) {
   const u = w.units.find((x) => x.id === id);
   if (!u) return;
+  if (u.kind === 'hero') V.forget(w, say, id);
   if (w.turn === id) nextTurn(w);
   if (w.turn === id) w.turn = null;
   w.units = w.units.filter((x) => x !== u);
@@ -468,7 +485,7 @@ const present = (w) => w.units.filter((u) => u.kind === 'foe' && alive(u) && sho
 export function startFight(w) {
   if (!w.units.some((u) => u.kind === 'hero') || !present(w).length) return;
   if (w.mode === 'fight') { for (const u of present(w)) if (u.init === null) rollInit(w, u); sortOrder(w); return; }
-  Object.assign(w, { mode: 'fight', round: 1, earned: present(w).reduce((s, u) => s + WEIGHT[u.danger] * (u.boss ? 2 : 1), 0) });
+  Object.assign(w, { vote: null, hands: null, mode: 'fight', round: 1, earned: present(w).reduce((s, u) => s + WEIGHT[u.danger] * (u.boss ? 2 : 1), 0) });
   for (const u of [...w.units.filter((x) => x.kind === 'hero'), ...present(w)]) rollInit(w, u);
   sortOrder(w);
   say(w, '', 'A fight begins!', { tone: 'fight', fx: { k: 'fight' } });
@@ -862,13 +879,33 @@ const ANYTIME = {
   ping(w, u, i) { w.n += 1; w.log = [...w.log, { n: w.n, who: u?.name || 'Dungeon master', text: '', tone: 'move', roll: null, fx: { k: 'ping', x: num(i.x, -9999, 9999), y: num(i.y, -9999, 9999), hue: u?.hue ?? 45 } }].slice(-80); return ''; },
 };
 
+// Deciding together. Some of it is only for whoever runs the game.
+const TOGETHER = {
+  vote(w, u, i, boss) { return i.kind === 'place' && !boss ? 'Only the dungeon master can start that vote.' : V.startVote(w, say, i.kind, u, Array.isArray(i.among) ? i.among : null); },
+  choose(w, u, i) { return u ? V.castVote(w, say, u, i.id) : 'Choose who is voting.'; },
+  settle(w) { return V.settleByHands(w, say); },
+  hands(w, u, i) { return V.startHands(w, say, Array.isArray(i.who) ? i.who : []); },
+  pick(w, u, i) { return u ? V.pickHand(w, say, u, i.hand) : 'Choose who is playing.'; },
+  count: (w, u, i, boss) => (boss ? V.countVote(w, say) : 'Only the dungeon master can do that.'),
+  flip: (w, u, i, boss) => (boss ? V.flipVote(w, say) : 'Only the dungeon master can do that.'),
+  skip(w, u, i, boss) { if (boss) V.forget(w, say, i.id); return ''; },
+  novote(w, u, i, boss) { if (boss) w.vote = null; return ''; },
+  nohands(w, u, i, boss) { if (boss) w.hands = null; return ''; },
+};
+
 // The one way in for anything a unit does. "who" is the seat asking, or null for
 // the dungeon master, who may act for anyone. Returns what went wrong, or "".
 export function act(w, who, intent) {
   const u = w.units.find((x) => x.id === intent?.unit) || null;
   if (who !== null && (!u || u.kind !== 'hero' || u.owner !== who)) return 'That is not your character.';
   if (Object.hasOwn(ANYTIME, intent?.do)) return ANYTIME[intent.do](w, u, intent);
+  if (Object.hasOwn(TOGETHER, intent?.do)) return TOGETHER[intent.do](w, u, intent, who === null);
   if (!Object.hasOwn(DEEDS, intent?.do) || !u || !alive(u)) return 'You cannot do that.';
+  // Opening a door is up to the whole party, so asking for one is a vote for it.
+  if (intent.do === 'door' && u.kind === 'hero' && (who !== null || w.auto.rooms) && w.agreed !== intent.id && V.mustAgree(w) && w.doors.some((d) => d.id === intent.id && d.state !== 'open')) {
+    const wrong = w.vote && !w.vote.won ? '' : V.startVote(w, say, 'door', u);
+    return wrong || (w.vote.kind === 'door' ? V.castVote(w, say, u, intent.id) : 'Finish the vote first.');
+  }
   if (intent.do !== 'death' && intent.do !== 'end' && u.hp === 0) return `${u.name} is down.`;
   if (w.mode === 'fight') {
     if (w.turn !== u.id) return `It is not ${u.name}’s turn.`;
@@ -943,7 +980,7 @@ export function forPlayers(w) {
   const inside = (o) => shown(w, o);
   const lite = Object.fromEntries(Object.entries(w.sheets).map(([k, ch]) => [k, { ...ch, notes: '', looks: '' }]));
   return {
-    ...w, guest: true, sheets: lite, ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
+    ...w, guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
     rooms: w.rooms.filter((r) => r.seen).map((r) => ({ ...r, inside: '', trap: r.trap && (r.trap.found || r.trap.done) ? { ...r.trap, text: '' } : null })),
     doors: w.doors.filter((d) => seen.has(d.from) || seen.has(d.to)).map((d) => ({ ...d, from: seen.has(d.from) ? d.from : null, to: seen.has(d.to) ? d.to : null })),
     props: w.props.filter(inside).map(({ loot: _, ...p }) => p),
@@ -981,8 +1018,10 @@ export function cleanWorld(raw) {
     sheets, mode: raw.mode === 'fight' ? 'fight' : 'explore', round: num(raw.round, 0, 9999), turn: idOr(raw.turn), order: some(raw.order, 90).map(safeId), earned: num(raw.earned, 0, 99999),
     log: some(raw.log, 80).map((l) => ({ n: num(l?.n, 0, Number.MAX_SAFE_INTEGER), who: str(l?.who, 60), text: str(l?.text, 1200), tone: str(l?.tone, 10).replace(/\W/g, ''), fx: fxOf(l?.fx), roll: l?.roll ? { label: str(l.roll.label, 80), total: num(l.roll.total, -999, 99999), natural: num(l.roll.natural, 0, 20), detail: str(l.roll.detail, 400), dice: some(l.roll.dice, 24).map((x) => ({ sides: num(x?.sides, 2, 1000, 20), value: num(x?.value, 1, 1000, 1), dropped: !!x?.dropped })) } : null })),
     n: num(raw.n, 0, Number.MAX_SAFE_INTEGER), ask: raw.ask ? { door: safeId(raw.ask.door), by: str(raw.ask.by, 60) } : null, scene: raw.scene ? { name: str(raw.scene.name, 80), text: str(raw.scene.text, 3000) } : null,
-    auto: { rooms: !!raw.auto?.rooms, foes: raw.auto?.foes !== false }, grid: raw.grid !== false, dark: raw.dark !== false, code: /^[A-Z0-9]{6}$/.test(raw.code) ? raw.code : '', started: num(raw.started, 0, Number.MAX_SAFE_INTEGER),
+    atlas: raw.atlas ? cleanAtlas(raw.atlas) : null, away: some(raw.away, 40).map((x) => str(x, 80)),
+    auto: { rooms: !!raw.auto?.rooms, foes: raw.auto?.foes !== false, votes: raw.auto?.votes !== false }, grid: raw.grid !== false, dark: raw.dark !== false, code: /^[A-Z0-9]{6}$/.test(raw.code) ? raw.code : '', started: num(raw.started, 0, Number.MAX_SAFE_INTEGER),
   };
+  Object.assign(w, V.cleanDecisions(raw, w.units.filter((u) => u.kind === 'hero')));
   if (w.mode === 'fight' && !w.units.some((u) => u.id === w.turn)) w.turn = w.order.find((id) => w.units.some((u) => u.id === id)) || null;
   return w;
 }

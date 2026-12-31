@@ -414,3 +414,5 @@ export function picture(w, h, style, draw, scale = 1) {
 }
 export const roomPicture = (room, props, style, scale) => picture((room.rows[0].length + 2) * T, (room.rows.length + 2) * T, style, (c) => paintRoom(c, room, props, style), scale);
 export const tokenPicture = (u, style) => picture(T, T + 16, style, (c) => { c.translate(32, 40); paintToken(c, u, style); }, style === 'pixel' ? 1.34 : 1.4);
+// Shared with the world map, which draws with the same pens.
+export { pen, mix, light, css, P, box, ell, poly, line, blob, leafy, DRAW, INK, PAPER, pixelate };

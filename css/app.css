@@ -515,13 +515,12 @@ dialog > button { justify-self: start; }
 
 /* Phones and tablets: pages sit under the thumb. */
 @media (max-width: 1099px) {
-  .tabs { position: fixed; inset: auto 0 0; z-index: 10; margin: 0; gap: 0; padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--panel); border-top: 1px solid var(--line); border-bottom: 0; }
+  .tabs { position: fixed; inset: auto 0 0; z-index: 10; margin: 0; gap: 0; padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--panel); border-top: 1px solid var(--line); border-bottom: 0; }
   .tabs a, .dice-toggle { flex-direction: column; justify-content: center; gap: 0.15rem; padding: 0.4rem 0; min-height: 3.4rem; font-size: 0.875rem; line-height: 1.1; border-radius: 0.7rem; margin: 0; }
   .tabs .icon, .tabs svg { width: 1.6rem; height: 1.6rem; }
   .dice-toggle, .dice-toggle:hover:not(:disabled) { background: none; color: var(--muted); }
   .on-character .result { bottom: calc(4.9rem + env(safe-area-inset-bottom)); }
   .who { margin-bottom: 1rem; }
-  .dm .tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .fight-bar { top: 0.4rem; }
   html { scroll-padding-block: 1rem 6rem; }
 }
@@ -658,3 +657,33 @@ dialog > button { justify-self: start; }
 }
 @media (max-width: 23rem) { .side { white-space: normal; max-width: 5.6rem; line-height: 1.05; text-align: center; padding-block: 0; } .node, .labels { font-size: 0.875rem; hyphens: auto; } .node { padding-inline: 0.1rem; } .choice strong { hyphens: auto; } .bars { gap: 0.3rem; } .bar { padding-inline: 0.4rem; } .bar b { font-size: 1.15rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Deciding together, and the world map */
+.meet { display: grid; gap: 0.7rem; padding: 0.9rem; border-radius: 0.9rem; background: #43355e; } .meet h2 { font: 600 1.7rem/1 var(--display); }
+.meet .chip:not([aria-pressed='true']), .meet button.calm, .meet button.quiet { background: rgb(0 0 0 / 0.28); color: var(--text); } .meet .muted { color: #d9cdf0; }
+.options { display: grid; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
+.option { width: 100%; display: flex; align-items: center; gap: 0.6rem; min-height: 3rem; text-align: left; line-height: 1.2; background: rgb(0 0 0 / 0.28); color: var(--text); border: 2px solid transparent; } .option:disabled { opacity: 1; }
+.option > span:first-of-type { flex: 1; } .option[aria-pressed='true'] { border-color: #54f096; } .option b { min-width: 1.7rem; text-align: center; border-radius: 99px; background: #ff5db1; color: #160d22; } .option[aria-pressed='true'] b { background: #54f096; }
+.game-panel > .options .option { background: var(--well); } .option canvas { width: 2.4rem; height: 2.4rem; } .option b:not(:empty) { padding-inline: 0.5rem; }
+.faces { display: flex; } .faces i { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-left: -0.35rem; border-radius: 50%; background: var(--press); border: 2px solid #1b1230; } .faces .icon { width: 1.2rem; height: 1.2rem; color: var(--ink); }
+.throw { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; } .throw .tile .icon { width: 3.4rem; height: 3.4rem; color: #160d22; } .throw .tile { color: #160d22; font-size: 1.1rem; }
+.hand-rock, .hand-rock:hover:not(:disabled) { background: #ffb03a; } .hand-paper, .hand-paper:hover:not(:disabled) { background: #5fd3ff; } .hand-scissors, .hand-scissors:hover:not(:disabled) { background: #ff7bbd; }
+.duel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.5rem; border-radius: 0.8rem; background: rgb(0 0 0 / 0.22); } .duel small { flex-basis: 100%; text-align: center; }
+.duelist { flex: 1 1 5rem; max-width: 9rem; display: grid; justify-items: center; gap: 0.2rem; text-align: center; line-height: 1.15; } .duelist > .icon { width: 2.6rem; height: 2.6rem; padding: 0.3rem; border-radius: 50%; background: var(--press); color: var(--ink); } .duelist.out { opacity: 0.55; } .duelist.champ > .icon { width: 4.6rem; height: 4.6rem; box-shadow: 0 0 0 4px var(--primary); }
+.duelist strong { overflow-wrap: anywhere; } .hand { display: flex; align-items: center; gap: 0.3rem; min-height: 1.6rem; } .hand .icon { width: 1.5rem; height: 1.5rem; } .hand em { font-style: normal; } .versus { color: #d9cdf0; }
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.4rem; list-style: none; margin: 0; padding: 0; } .crew li { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 0.8rem; background: var(--press); line-height: 1.15; font-weight: 700; } .crew .icon { width: 2rem; height: 2rem; flex: none; color: var(--ink); } .crew small { display: block; color: inherit; font-weight: 400; }
+.game-tabs .alert, .game-tabs .alert .icon { color: #ff8ac8; }
+.zoom .world-link { width: 2.75rem; padding: 0; display: grid; place-items: center; background: rgb(24 35 30 / 0.88); } .zoom .world-link[hidden] { display: none; } .zoom .icon { width: 1.6rem; height: 1.6rem; }
+.game-panel .button.calm { display: inline-flex; align-items: center; } .row .grow { flex: 1 1 12rem; }
+.tile canvas[data-map] { width: 100%; height: 4rem; object-fit: contain; border-radius: 0.5rem; } .tile canvas[data-map^='land'], .tile canvas[data-map^='way'] { height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.world-page .tile { background: var(--well); } .world-page .self > canvas { width: 3.4rem; height: 3.4rem; }
+.to-table { min-width: 0; } .to-table span { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ideas-maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.7rem; width: 100%; } .ideas-maps .plan { padding: 0.4rem 0.4rem 0.7rem; background: var(--panel); } .ideas-maps .plan canvas { height: auto; aspect-ratio: 3 / 2; border-radius: 0.6rem; background: var(--well); }
+@media (max-width: 899px) { .to-table span { display: none; } }
+.tab-sheet, .tab-play:has(> .tab-play) { display: grid; gap: 1.4rem; } .part-title { font: 600 1.9rem/1 var(--display); scroll-margin-top: 4.5rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; } .part-title small { font: 700 1rem/1 var(--body, inherit); color: var(--primary); }
+.character .tab-traits, #rolls { scroll-margin-top: 4.5rem; } .character main > .tab-traits { padding-top: 1.4rem; border-top: 1px solid var(--line); }
+.jump .chip .icon { width: 1.3rem; height: 1.3rem; } button.bar { font: inherit; }
+.side-tools { margin-top: 2rem; display: grid; gap: 0.7rem; } .tool-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; } .side-tools .icon { width: 1.7rem; height: 1.7rem; flex: none; }
+.dm-world { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+
+button.bar.xp.some:hover:not(:disabled) { background: var(--primary); }

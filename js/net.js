@@ -106,6 +106,7 @@ function received() {
   const place = state.places.find((p) => p.code === net.code && p.mine === (net.role === 'host'));
   if (net.role === 'host') {
     net.guests = state.guests.filter((g) => g.code === net.code);
+    if (world) world.away = net.guests.filter((g) => !g.online).map((g) => g.id);
     const fresh = state.wishes.filter((w) => w.code === net.code && w.n > handled).sort((a, b) => (a.n < b.n ? -1 : 1));
     for (const w of fresh) { handled = w.n; try { wish(w.seat, JSON.parse(w.json)); } catch (error) { console.error('Skipped a damaged request', error); } }
     if (fresh.length) { link?.done(net.code, handled).catch(() => {}); hooks.played?.(); }
@@ -146,8 +147,8 @@ export function publish() {
   sending = setTimeout(async () => {
     sending = null;
     if (!link || !world || net.role !== 'host') return;
-    const { rooms, doors, props, sheets, ...live } = forPlayers(world);
-    for (const [name, data] of [['map', { rooms, doors, props }], ['sheets', sheets], ['live', live]]) {
+    const { rooms, doors, props, atlas, sheets, ...live } = forPlayers(world);
+    for (const [name, data] of [['map', { rooms, doors, props, atlas }], ['sheets', sheets], ['live', live]]) {
       const json = JSON.stringify(data);
       if (sent[name] === json) continue;
       sent[name] = json;
@@ -157,7 +158,12 @@ export function publish() {
 }
 
 export function setHooks(h) { hooks = h; }
-export function setWorld(w) { world = w; if (net.role === 'host') publish(); }
+export function setWorld(w) {
+  world = w;
+  // The party went to another dungeon and took the lobby along.
+  if (w && net.role === 'host' && net.code === w.code && net.title !== w.name) { net.title = wanted.title = w.name; link?.open(w.code, w.name).catch(() => {}); }
+  if (net.role === 'host') publish();
+}
 export const claim = () => { try { localStorage.setItem(DESK, TAB); } catch { /* a single tab then */ } };
 export function host(w) {
   if (net.role === 'host' && net.code === w.code) return;

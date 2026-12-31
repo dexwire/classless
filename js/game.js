@@ -11,17 +11,20 @@ import * as C from './campaign.js';
 import * as N from './net.js';
 import * as V from './voice.js';
 import { makeBoard } from './board.js';
+import { meeting } from './meet.js';
+import { tidy } from './decide.js';
 import { roomPicture, paintProp, paintToken, picture, T } from './art.js';
 
 const { net } = N, { voice } = V;
-const SEATED = 'classless.at-table';
-const PLAYER_TABS = [['map', 'Map', 'g.map'], ['act', 'Act', 'g.act'], ['me', 'Character', 'r.Human'], ['log', 'Dice', 'k.roll']];
+const MAX = 24, SEATED = 'classless.at-table';
+const PLAYER_TABS = [['map', 'Map', 'g.map'], ['act', 'Act', 'g.act'], ['me', 'Character', 'r.Human'], ['party', 'Party', 't.party'], ['log', 'Dice', 'k.roll']];
 const MASTER_TABS = [['map', 'Map', 'g.map'], ['build', 'Build', 'g.build'], ['people', 'Everyone', 't.party'], ['story', 'Story', 't.rumor'], ['log', 'Dice', 'k.roll']];
 
 export function gameTable({ $, esc, signed, dialog, dmHelp }) {
-  const g = { tab: 'map', full: false, unit: null, aim: null, door: null, plans: [], opts: { place: '', size: '', shape: '', inside: 'surprise' }, placing: null, foe: '', carry: null, secrets: true, note: '', kind: 'things', page: '', read: 0, pop: 0, pad: 'hurt', plays: 'me', style: 'painted', mode: 0 };
+  const g = { tab: 'map', full: false, unit: null, aim: null, door: null, plans: [], opts: { place: '', size: '', shape: '', inside: 'surprise' }, placing: null, foe: '', carry: null, secrets: true, note: '', kind: 'things', page: '', read: 0, pop: 0, pad: 'hurt', plays: 'me', style: 'painted', mode: 0, done: new Set(), voter: null, duel: null, topic: '' };
   let games = null, gamesKey = '', world = null, foeTimer = 0, saveTimer = 0, noteTimer = 0, popTimer = 0, sentSheet = 0;
   const board = makeBoard(tap);
+  const meet = meeting({ esc, btn: (...x) => btn(...x), now: () => ({ world, guest: guest(), g, mine: heroes().filter((u) => (guest() ? u.owner === net.seat : !u.owner)) }) });
 
   // ---------- Games saved on this device ----------
 
@@ -31,7 +34,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     gamesKey = key();
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(gamesKey)); } catch { /* start with none */ }
-    games = { open: raw?.open || null, list: (Array.isArray(raw?.list) ? raw.list : []).map(W.cleanWorld).filter(Boolean).slice(0, 8) };
+    games = { open: raw?.open || null, list: (Array.isArray(raw?.list) ? raw.list : []).map(W.cleanWorld).filter(Boolean).slice(0, MAX) };
     return games;
   }
   const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 250); };
@@ -79,7 +82,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   }
   setInterval(() => { if (world && !document.hidden && sync()) paint(); }, 1500);
 
-  const hooks = { redraw() {} };
+  const hooks = { redraw() {}, news() {} };
   N.setHooks({
     changed() { const line = $('.net-line'); if (line) line.outerHTML = netLine(); if ($('#lobby')) $('#lobby').innerHTML = lobbyBody(); if (guest() || net.status === 'failed') { if (net.status === 'failed') world = null; hooks.redraw(); } },
     world(w) { const first = !world; world = w; if (first) g.tab = g.tab || 'map'; sync(); paint(); if (first) hooks.redraw(); },
@@ -117,6 +120,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   // Runs after anything changed on the dungeon master's device.
   function after() {
     if (guest() || !world) return;
+    tidy(world);
     sync();
     if (world.ask && master() && g.door !== world.ask.door) { chooseDoor(world.ask.door); g.tab = 'build'; }
     save();
@@ -128,12 +132,30 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   }
   const change = (fn) => { const wrong = fn(world); after(); if (typeof wrong === 'string' && wrong) note(wrong); };
 
+  // Adds a dungeon without going there yet. The oldest one makes room if need be.
+  function add(w) {
+    const list = all().list;
+    if (list.length >= MAX) { const old = [...list].sort((a, b) => a.started - b.started).find((x) => x.id !== all().open); list.splice(list.indexOf(old), 1); }
+    list.unshift(w);
+    return w;
+  }
+  // Leads the party, and everyone in the lobby, into another dungeon.
+  function visit(id) {
+    const to = all().list.find((w) => w.id === id), from = mine();
+    if (!to || to === from) { if (to && world !== to) open(id); return; }
+    if (!from || (net.role !== 'host' && (to.units.some((u) => u.kind === 'hero') || !from.units.some((u) => u.kind === 'hero')))) { open(id); return; }
+    clearTimeout(foeTimer);
+    W.moveParty(from, to);
+    all().open = id;
+    world = to;
+    fresh();
+    N.setWorld(world);
+    after();
+  }
   function start(place) {
     const w = W.newWorld({ name: PLACES[place].name, place, style: g.style });
     if (g.plays === 'app') w.auto.rooms = true;
-    const list = all().list;
-    if (list.length >= 8) list.sort((a, b) => b.started - a.started).pop();
-    list.unshift(w);
+    add(w);
     all().open = w.id;
     open(w.id);
     if (g.plays === 'app') for (const ch of store.characters.slice(0, 4)) if (store.characters.length === 1) W.addHero(world, ch);
@@ -141,12 +163,13 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     after();
     location.hash = '#/play';
   }
+  const fresh = () => Object.assign(g, { tab: 'map', unit: null, aim: null, target: null, door: null, placing: null, carry: null, secrets: true, full: false, duel: null, voter: null });
   function open(id) {
     if (net.role) N.leave(false);
     sessionStorage.removeItem(SEATED);
     all().open = id;
     world = mine();
-    Object.assign(g, { tab: 'map', unit: null, aim: null, door: null, placing: null, carry: null, secrets: true, full: false });
+    fresh();
     N.setWorld(world);
     // A game that has a code was shared before, so open its lobby again.
     if (world?.code) N.host(world);
@@ -179,6 +202,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     if (g.aim) { aimAt(x, y, here); return; }
     const d = doorAt(x, y);
     if (d && d.state !== 'open') {
+      if (world.vote?.kind === 'door' && !world.vote.won && meet.voter() && meet.marks().some((o) => o.id === d.id)) { acts.vote(d.id); return; }
       if (master() && !d.to) { chooseDoor(d.id); g.tab = 'build'; paint(); return; }
       if (master() && !(world.mode === 'explore' && u)) { change((w) => W.master.openDoor(w, d)); return; }
       if (u?.kind === 'hero' && myTurn()) goAnd(u, d, { do: 'door', unit: u.id, id: d.id }, true);
@@ -258,7 +282,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   function header() {
     const t = turn();
     const place = `${PLACES[world.place].name}${world.floor > 1 ? `, floor ${world.floor}` : ''}`;
-    return `<a class="quiet button back" href="${guest() ? `#/c/${actor()?.charId}/play` : '#/dm/play'}" aria-label="Leave the table">‹</a>
+    return `<a class="quiet button back" href="${guest() ? `#/c/${actor()?.charId}/play` : mapLink()}" aria-label="${guest() ? 'Leave the table' : 'World map'}">‹</a>
       <p class="where"><b>${esc(world.name)}</b><small>${t ? `Round ${world.round}` : esc(place === world.name ? (world.auto.rooms ? 'The app runs this one' : 'Exploring') : place)}</small></p>
       ${netLine()}<span class="mic-spot">${micHtml()}</span>
       ${guest() ? '' : `${btn('invite', `${icon('g.invite')}<span>Invite</span>`, 'primary')}${btn('settings', icon('g.paint'), 'calm', ' aria-label="Look and options"')}`}`;
@@ -309,6 +333,8 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     if (g.carry) return `<p>Tap where <b>${esc(units().find((x) => x.id === g.carry)?.name || '')}</b> should stand.</p>${btn('drop', 'Cancel', 'calm')}`;
     if (g.aim) return `<p><b>${esc(g.aim.a.name)}.</b> ${{ spot: 'Tap where it should land.', foe: 'Tap an enemy.', friend: 'Tap yourself or a friend.' }[g.aim.aim.at]}${g.aim.aim.range === 1 ? ' They must be next to you.' : ''}</p>${btn('unaim', 'Cancel', 'calm')}`;
     if (world.ask) return master() ? `<p><b>${esc(world.ask.by)}</b> opened a door. What is behind it?</p>${btn('asked', 'Choose', 'primary')}` : '<p>The dungeon master is making the next room…</p>';
+    const said = meet.line();
+    if (said && !(world.vote?.won && u && around(u))) return `${said}${['party', 'people'].includes(g.tab) && !g.page ? '' : btn('meet', 'Open', 'primary')}`;
     if (!heroes().length) return guest() ? '<p>Joining the party…</p>' : `<p>Nobody is here yet.</p>${btn('tab:' + (master() ? 'people' : 'me'), 'Add a player', 'primary')}`;
     const t = turn();
     if (t && !myTurn()) return `<p><b>${esc(t.name)}</b> is taking a turn.</p>`;
@@ -415,6 +441,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
       ${g.kind === 'foes' ? `<input type="search" data-input="game:foe" data-keep="foe" value="${esc(g.foe)}" placeholder="Search enemies" aria-label="Search enemies" />` : ''}
       <div class="tiles">${body}</div>
       ${btn('place:clear:x', 'Remove things', 'calm')}
+      <a class="button calm" href="${mapLink()}">Travel on the world map</a>
       <details${ui('floor')}><summary>Leave for a new place</summary><p class="muted">The party moves on. This map is left behind.</p><div class="tiles">${W.placeNames.map((k) => btn(`travel:${k}`, `${icon(PLACES[k].pic)}<strong>${PLACES[k].name}</strong>`, 'tile', ` style="--hue:${PLACES[k].hue}"`)).join('')}</div></details>`;
   }
   const folds = new Set();
@@ -426,12 +453,12 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     const u = units().find((x) => x.id === g.unit);
     if (u && g.page === 'unit') return unitPanel(u);
     const foes = units().filter((x) => x.kind === 'foe'), here = foes.filter((x) => W.shown(world, x)), away = foes.filter((x) => !W.shown(world, x));
-    return `${heroes().length ? `<ul class="fighters">${heroes().map(unitLine).join('')}</ul>` : ''}
+    return `${meet.block()}${heroes().length ? `<ul class="fighters">${heroes().map(unitLine).join('')}</ul>` : ''}
       ${here.length ? `<h3>Enemies here</h3><ul class="fighters">${here.map(unitLine).join('')}</ul>` : ''}
       ${here.length ? (world.mode === 'fight' ? btn('stop', 'Stop the fight', 'calm') : btn('fight', 'Start the fight', 'primary')) : ''}
       ${away.length ? `<details${ui('away')}><summary>Waiting in other rooms (${away.length})</summary><ul class="fighters">${away.map(unitLine).join('')}</ul></details>` : ''}
       ${seatPanel()}
-      ${heroes().length ? `<h3>For the whole party</h3><div class="row wrap">${btn('rest', 'Sleep until morning', 'calm')}${[1, 3, 5].map((n) => btn(`xp:${n}`, `+${n} XP`, 'calm')).join('')}</div>` : ''}`;
+      ${heroes().length ? `<h3>For the whole party</h3><div class="row wrap">${btn('rest', 'Sleep until morning', 'calm')}${[1, 3, 5].map((n) => btn(`xp:${n}`, `+${n} XP`, 'calm')).join('')}</div>` : ''}${meet.begin()}`;
   }
   function unitPanel(u) {
     const hero = u.kind === 'hero', s = hero ? null : W.foeStats(u);
@@ -450,21 +477,28 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   function storyPanel() {
     const s = C.getTable().story;
     if (!s) return '<h2>No story yet</h2><p>Pick one of nine ready-made stories, or write your own. It will show up here while you play.</p><a class="button primary" href="#/dm/story">Choose a story</a>';
-    const x = s.scenes[s.at], on = world.scene?.text === x.read && x.read;
+    const x = s.scenes[s.at], on = world?.scene?.text === x.read && x.read;
     return `<small>${esc(s.title)}, scene ${s.at + 1} of ${s.scenes.length}</small><h2>${esc(x.name)}</h2>
       <p class="read">${esc(x.read || 'Nothing to read aloud here.')}</p>
-      ${x.read ? btn(on ? 'hidescene' : 'showscene', on ? 'Hide it from the players' : 'Show it to the players', on ? 'calm' : 'primary') : ''}
+      ${x.read && world ? btn(on ? 'hidescene' : 'showscene', on ? 'Hide it from the players' : 'Show it to the players', on ? 'calm' : 'primary') : ''}
       ${x.secret ? `<details${ui('secret')}><summary>Only you know</summary><p>${esc(x.secret)}</p></details>` : ''}
       ${x.choices.map(([a, b]) => `<details><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join('')}
-      ${x.fight ? btn('storyfight', 'Bring in the enemies', 'calm') : ''}
+      ${x.fight && heroes().length ? btn('storyfight', 'Bring in the enemies', 'calm') : ''}
       <div class="row">${btn('scene:-1', 'Back', 'quiet', s.at ? '' : ' disabled')}${btn('scene:1', 'Next scene', 'calm', s.at < s.scenes.length - 1 ? '' : ' disabled')}</div>
       <a class="muted" href="#/dm/story">Open the story page</a>`;
   }
 
+  // Players see their friends here, and everything the party decides together.
+  function partyPanel() {
+    return `${meet.block()}${heroes().length ? `<ul class="crew">${heroes().map((x) => `<li style="--hue:${x.hue}">${face(x)}<span>${esc(x.name)}<small>${x.hp ? `${x.hp} of ${x.max} health` : 'Down'}</small></span></li>`).join('')}</ul>` : '<p>Nobody is here yet.</p>'}
+      ${world.atlas || !guest() ? `<a class="button calm" href="${mapLink()}">World map</a>` : ''}${meet.begin()}`;
+  }
+  const mapLink = () => (guest() || hooks.hasMap?.() ? '#/world' : '#/dm/world');
+
   const tabs = () => (master() ? MASTER_TABS : PLAYER_TABS);
   function panel() {
     const u = actor();
-    return { map: () => '', act: () => actPanel(u), me: () => mePanel(u), log: logPanel, build: buildPanel, people: peoplePanel, story: storyPanel }[g.tab]();
+    return { map: () => '', act: () => actPanel(u), me: () => mePanel(u), log: logPanel, party: partyPanel, build: buildPanel, people: peoplePanel, story: storyPanel }[g.tab]();
   }
 
   // ---------- Putting it on screen ----------
@@ -509,10 +543,14 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   }
 
   function paint() {
-    const root = $('.game');
-    if (!root || !world) return;
+    if (!world) { hooks.news(null); return; }
+    // Something new to decide opens by itself, unless a room is being built.
+    if (g.topic !== meet.topic()) { g.topic = meet.topic(); if (g.topic && $('.table-page .game-panel')) $('.game-panel').scrollTop = 0; if (g.topic && !(master() && world.ask)) Object.assign(g, { tab: master() ? 'people' : 'party', page: '', full: false, voter: null }); }
+    hooks.news(world);
+    const root = $('.table-page');
+    if (!root) return;
     if (!tabs().some(([k]) => k === g.tab) || (wide() && g.tab === 'map')) g.tab = tabs()[1][0];
-    root.className = `game ${g.tab === 'map' ? 'only-map' : g.full ? 'only-panel' : 'split'}`;
+    root.className = `game table-page ${g.tab === 'map' ? 'only-map' : g.full ? 'only-panel' : 'split'}`;
     set('.game-bar', header());
     set('.voice', voiceRow());
     set('.turns', strip());
@@ -520,14 +558,16 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     set('.hint', line);
     $('.hint').hidden = !line;
     set('.game-panel', panel());
-    set('.game-tabs', tabs().map(([k, n, p]) => btn(`tab:${k}`, `${icon(p)}<span>${n}</span>`, '', `${k === g.tab ? ' aria-current="page"' : ''}`)).join('')
+    const voting = meet.active();
+    $('.world-link').hidden = guest() && !world.atlas;
+    set('.game-tabs', tabs().map(([k, n, p]) => [k, voting && ['party', 'people'].includes(k) ? 'Vote' : n, voting && ['party', 'people'].includes(k) ? 'g.vote' : p]).map(([k, n, p]) => btn(`tab:${k}`, `${icon(p)}<span>${n}</span>`, n === 'Vote' ? 'alert' : '', `${k === g.tab ? ' aria-current="page"' : ''}`)).join('')
       + (g.tab === 'map' ? '' : btn('full', g.full ? 'Half' : 'Full', 'full', ` aria-label="${g.full ? 'Show the map too' : 'Hide the map'}"`)));
     const sc = world.scene;
     set('.scene-card', sc && !master() && g.read !== sc.text ? `<h2>${esc(sc.name)}</h2><p>${esc(sc.text)}</p>${btn('heard', 'Close', 'primary')}` : '');
     pop();
     const u = actor(), moving = u && myTurn() && u.hp > 0 && !g.placing && !g.aim && world.mode === 'fight' && u.steps > 0 && (u.kind === 'hero' || !world.auto.foes);
     const aim = g.aim?.aim, near = aim && aim.at !== 'spot' ? units().filter((x) => W.far(u, x) <= aim.range && (aim.at === 'foe' ? x.kind === 'foe' && x.hp > 0 : x.kind === 'hero') && W.sees(world, u, x)) : [];
-    board.show(world, { master: master(), unit: g.unit || u?.id, targets: aim ? near.map((x) => x.id) : g.target ? [g.target] : [], ways: moving ? [...W.reach(world, u, u.steps).values()].filter((c) => c.n && !c.taken) : null, pick: null });
+    board.show(world, { master: master(), unit: g.unit || u?.id, targets: aim ? near.map((x) => x.id) : g.target ? [g.target] : [], ways: moving ? [...W.reach(world, u, u.steps).values()].filter((c) => c.n && !c.taken) : null, pick: null, marks: world.vote?.kind === 'door' ? meet.marks() : [] });
   }
   // The newest roll, shown over the map with its real dice.
   function pop() {
@@ -545,18 +585,20 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   }
 
   const waiting = () => `<main class="home"><h1>${net.status === 'failed' ? 'That did not work' : 'Joining the game'}</h1><p class="lead">${esc(net.error || (net.status === 'on' ? 'Waiting for the dungeon master to open the game…' : 'One moment…'))}</p><div class="row wrap"><a class="button primary" href="#/join/">Enter a code</a><a class="button calm" href="#/">Your characters</a></div></main>`;
+  // After a reload: opens the last game, and its lobby if it has one.
+  function wake() { if (!guest() && world !== mine()) { world = mine(); N.setWorld(world); if (world?.code && !net.role) setTimeout(() => { if (world?.code && !net.role) N.host(world); }); } }
   function page(topbar) {
     if (g.elsewhere) return `${topbar}<main class="home"><h1>This game moved to another tab</h1><p class="lead">It can only run in one place at a time.</p><div class="row">${btn('here', 'Run it here instead', 'primary')}</div></main>`;
-    if (!guest() && world !== mine()) { world = mine(); N.setWorld(world); if (world?.code && !net.role) setTimeout(() => N.host(world)); }
+    wake();
     if (guest() && !world) return topbar + waiting();
-    if (!world) return topbar + (net.status === 'failed' ? waiting() : `<main class="home"><h1>No game is open</h1><div class="row wrap"><a class="button primary" href="#/dm/play">Start one</a><a class="button calm" href="#/join/">Join with a code</a></div></main>`);
-    return `<div class="game split"><div class="game-top"><header class="game-bar"></header><div class="voice"></div></div>
-      <section class="stage" aria-label="Map"><div class="slot"></div><ol class="turns" aria-label="Turn order"></ol><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('center', icon('g.walk'), 'calm', ' aria-label="Find the party"')}</div>
+    if (!world) return topbar + (net.status === 'failed' ? waiting() : `<main class="home"><h1>No game is open</h1><div class="row wrap"><a class="button primary" href="#/dm/world">Start one</a><a class="button calm" href="#/join/">Join with a code</a></div></main>`);
+    return `<div class="game table-page split"><div class="game-top"><header class="game-bar"></header><div class="voice"></div></div>
+      <section class="stage" aria-label="Map"><div class="slot"></div><ol class="turns" aria-label="Turn order"></ol><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('center', icon('g.walk'), 'calm', ' aria-label="Find the party"')}<a class="button calm world-link" href="${mapLink()}" aria-label="World map">${icon('g.globe')}</a></div>
         <div class="roll-pop" role="status" aria-live="polite" hidden></div><div class="scene-card"></div><div class="hint" aria-live="polite"></div></section>
       <section class="game-panel" aria-label="Panel"></section><nav class="game-tabs" aria-label="Table"></nav></div>`;
   }
   function mount() {
-    if (!$('.game')) return;
+    if (!$('.table-page')) return;
     $('.slot').replaceWith(board.canvas);
     g.pop = world.n;
     paint();
@@ -568,15 +610,19 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   const running = () => (guest() ? null : all().list.find((w) => w.id === all().open && w.code) || null);
   // The start page: carry on, or begin somewhere new.
   function startPage() {
-    const list = all().list;
-    const now = running();
-    return `${now ? `<section class="panel still-open"><h2>${esc(now.name)} is still open</h2><p>Your players are waiting right where you left them.</p>${btn(`continue:${now.id}`, 'Back to the game', 'primary large')}</section>` : ''}${list.length ? `<section class="saved"><h2>Carry on</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button></li>`).join('')}</ul></section>` : ''}
+    return `${carryOn(() => true)}
       <section class="center-stage begin"><h2 class="prompt-title">Where does it begin?</h2>
         <div class="switch" role="group" aria-label="Who runs it">${[['me', 'I am the dungeon master'], ['app', 'The app runs it']].map(([k, n]) => btn(`plays:${k}`, n, '', ` aria-pressed="${g.plays === k}"`)).join('')}</div>
         <p class="muted">${g.plays === 'me' ? 'You choose what is behind every door while the players explore.' : 'Rooms and enemies play themselves. Good for one player, or a group with no dungeon master.'}</p>
         <div class="styles" role="group" aria-label="Art style">${Object.entries(W.STYLES).map(([k, n]) => btn(`newstyle:${k}`, `<canvas data-art="style:${k}"></canvas><strong>${n}</strong>`, 'style', ` aria-pressed="${g.style === k}"`)).join('')}</div>
         <div class="tiles places">${W.placeNames.map((k) => btn(`start:${k}`, `${icon(PLACES[k].pic)}<strong>${PLACES[k].name}</strong>`, 'tile', ` style="--hue:${PLACES[k].hue}"`)).join('')}</div>
       </section>`;
+  }
+  // Dungeons to go back to, and the lobby that is still open.
+  function carryOn(fits, title = 'Carry on') {
+    const list = all().list.filter(fits);
+    const now = running();
+    return `${now ? `<section class="panel still-open"><h2>${esc(now.name)} is still open</h2><p>Your players are waiting right where you left them.</p>${btn(`continue:${now.id}`, 'Back to the game', 'primary large')}</section>` : ''}${list.length ? `<section class="saved"><h2>${title}</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button></li>`).join('')}</ul></section>` : ''}`;
   }
   const decorate = (el) => { for (const c of el.querySelectorAll('canvas[data-art]')) art(c); };
 
@@ -608,6 +654,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     return `<div class="styles">${Object.entries(W.STYLES).map(([k, n]) => btn(`style:${k}`, `<canvas data-art="style:${k}"></canvas><strong>${n}</strong>`, 'style', ` aria-pressed="${world.style === k}"`)).join('')}</div>
       ${toggle('foes', 'Enemies play themselves', 'Turn off to move and attack with them yourself.', world.auto.foes)}
       ${toggle('rooms', 'The app builds the rooms', 'Doors open into surprises, for you too.', world.auto.rooms)}
+      ${toggle('votes', 'Agree before opening doors', 'With two or more players, a door opens once the party has voted for it.', world.auto.votes)}
       ${toggle('secrets', 'Hide what players cannot see', 'For playing together on this screen.', !g.secrets)}
       ${toggle('dark', 'Light and shadow', 'Torches and players light the rooms.', world.dark)}
       ${toggle('grid', 'Grid lines', '', world.grid)}
@@ -645,6 +692,24 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     mute() { V.mute(); },
     voicebox() { dialog('Voice chat', `<div id="voice-box">${voiceBody()}</div><div class="dialog-end"><button data-do="close">Done</button></div>`); },
     hangup() { $('#dialog').close(); V.leaveVoice(); },
+    // Deciding together
+    meet() { Object.assign(g, { tab: master() ? 'people' : 'party', page: '', full: false }); paint(); },
+    startvote() { send({ do: 'vote', kind: 'door', unit: actor()?.id }); },
+    votewhere(among) { send({ do: 'vote', kind: 'place', among }); },
+    voter(id) { g.voter = id; paint(); },
+    vote(id) { const u = meet.voter(); if (!u) return; const more = heroes().filter((x) => !guest() && !x.owner && x !== u && !world.vote.votes[x.id])[0]; g.voter = more?.id || null; send({ do: 'choose', unit: u.id, id }); },
+    count() { send({ do: 'count' }); },
+    flip() { send({ do: 'flip' }); },
+    settle() { send({ do: 'settle', unit: actor()?.id }); },
+    novote() { send({ do: 'novote' }); },
+    nohands() { send({ do: 'nohands' }); },
+    metdone() { if (world.hands?.winner) g.done.add(world.hands.id); else if (world.vote?.won) g.done.add(world.vote.n); paint(); },
+    skip(id) { send({ do: 'skip', id }); },
+    duel(id) { const now = g.duel || heroes().map((u) => u.id); g.duel = now.includes(id) ? now.filter((x) => x !== id) : [...now, id]; paint(); },
+    starthands() { send({ do: 'hands', unit: actor()?.id, who: g.duel || heroes().map((u) => u.id) }); },
+    rematch() { send({ do: 'hands', unit: actor()?.id, who: world.hands.all }); },
+    throw(id, hand) { send({ do: 'pick', unit: id, hand }); },
+    towon() { const d = world.doors.find((x) => x.id === world.vote?.won); if (d) board.look(d.x + 0.5, d.y + 0.5); if (!wide()) { g.tab = 'map'; paint(); } },
     // Dungeon master
     asked() { chooseDoor(world.ask.door); g.tab = 'build'; paint(); },
     nextdoor() { const d = world.doors.filter((x) => !x.to).sort((a, b) => near(a) - near(b))[0]; if (d) { chooseDoor(d.id); paint(); } },
@@ -678,7 +743,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     settings,
     style(k) { change((w) => { w.style = k; }); settings(); },
     delete() { dialog('Delete this game?', `<p>The map and everything in it will be gone. Characters are kept.</p><div class="dialog-end"><button data-do="close">Keep it</button>${btn('reallydelete', 'Delete', 'danger')}</div>`); },
-    reallydelete() { const id = world.id; $('#dialog').close(); clearTimeout(foeTimer); if (net.role) N.leave(true); all().list = all().list.filter((w) => w.id !== id); all().open = null; world = null; saveNow(); location.hash = '#/dm/play'; },
+    reallydelete() { const id = world.id; $('#dialog').close(); clearTimeout(foeTimer); if (net.role) N.leave(true); all().list = all().list.filter((w) => w.id !== id); all().open = null; world = null; saveNow(); location.hash = mapLink(); },
     invite() { if (net.role !== 'host') N.host(world); save(); dialog('Invite your players', `<div id="lobby">${lobbyBody()}</div><div class="dialog-end"><button data-do="close">Done</button></div>`); },
     async share(_, el) { const url = N.inviteLink(net.code); try { if (navigator.share) await navigator.share({ title: `Join ${world.name}`, url }); else { await navigator.clipboard.writeText(url); el.textContent = 'Copied'; } } catch (error) { if (error?.name !== 'AbortError') { const r = document.createRange(); r.selectNodeContents($('.link')); getSelection().removeAllRanges(); getSelection().addRange(r); } } },
     kick(id) { const u = units().find((x) => x.owner === id); N.removeGuest(id); if (u) change((w) => W.removeUnit(w, u.id)); },
@@ -686,6 +751,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     plays(k) { g.plays = k; hooks.redraw(); },
     newstyle(k) { g.style = k; hooks.redraw(); },
     start,
+    alone(id) { const w = W.newWorld({ name: PLACES.crypt.name, place: 'crypt', style: g.style }); w.auto.rooms = true; add(w); open(w.id); W.addHero(world, find(id)); after(); location.hash = '#/play'; },
     continue(id) { open(id); location.hash = '#/play'; },
     help: () => dmHelp(),
   };
@@ -712,19 +778,39 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
       if (ch) enter(code, ch);
     },
   };
-  function enter(code, ch) {
+  function enter(code, ch, instead = false) {
     world = null;
     sentSheet = ch.updatedAt;
     sessionStorage.setItem(SEATED, '1');
     Object.assign(g, { tab: 'map', unit: null, aim: null, target: null, placing: null, full: false, pop: 0 });
     N.join(code, ch.name, () => find(ch.id) || ch);
-    location.hash = '#/play';
+    if (instead) location.replace('#/play'); else if (location.hash !== '#/world') location.hash = '#/play';
     hooks.redraw();
   }
   document.addEventListener('toggle', (e) => { const id = e.target.dataset?.gfold; if (id) folds[e.target.open ? 'add' : 'delete'](id); }, true);
   addEventListener('resize', () => paint());
 
   return {
+    // What the world map page needs from the table.
+    wake, carryOn, panels: { story: () => storyPanel(), log: () => logPanel() },
+    // Straight to wherever this character's party is. False when there is no such place.
+    follow(id) {
+      const jump = (to) => { location.replace(to); return true; };
+      if (guest()) return jump(world?.atlas?.out ? '#/world' : '#/play');
+      const seat = N.lastSeat(), here = all().list.find((w) => w.id === all().open && w.sheets[id]) || all().list.find((w) => w.sheets[id]);
+      if (seat?.charId === id && !net.role) { enter(seat.code, find(id), true); return true; }
+      if (!here) return false;
+      if (here !== mine()) open(here.id);
+      return jump('#/play');
+    },
+    game: () => world || (guest() ? null : mine()), meet, set, visit,
+    line: () => `${netLine()}<span class="mic-spot">${micHtml()}</span>`,
+    voices() { set('.voice', voiceRow()); },
+    touched() { save(); N.publish(); },
+    redraw() { hooks.redraw(); },
+    dungeons: () => all().list.map((w) => ({ id: w.id, name: w.name, place: w.place, rooms: w.rooms.length, open: w.id === all().open, heroes: w.units.filter((u) => u.kind === 'hero').map((u) => u.name) })),
+    make({ place, name, style }) { const w = W.newWorld({ name: name || PLACES[place].name, place, style }); if (world) Object.assign(w.auto, world.auto); add(w); save(); return w.id; },
+    onNews(fn, hasMap) { hooks.news = fn; hooks.hasMap = hasMap; },
     running: () => running(),
     page, mount, startPage, joinPage, decorate, key,
     onRedraw(fn) { hooks.redraw = fn; },
@@ -742,7 +828,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     changed([name, key], el) {
       if (name === 'ptt') V.setPtt(el.checked);
       if (name === 'opt') { g.opts[key] = el.value; if (g.door) { chooseDoor(g.door); paint(); } }
-      if (name === 'foes' || name === 'rooms') change((w) => { w.auto[name] = el.checked; });
+      if (['foes', 'rooms', 'votes'].includes(name)) change((w) => { w.auto[name] = el.checked; });
       if (name === 'dark' || name === 'grid') change((w) => { w[name] = el.checked; });
       if (name === 'secrets') { g.secrets = !el.checked; paint(); }
     },

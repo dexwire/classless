@@ -101,7 +101,7 @@ export function useSlot(accountId) {
   // Characters made as a guest move into the account that signs in.
   const guests = accountId && store.key === GUEST ? store.characters : [];
   // So do the games they were running, unless the account already has some.
-  if (accountId && store.key === GUEST) for (const part of ['dm', 'games']) {
+  if (accountId && store.key === GUEST) for (const part of ['dm', 'games', 'world']) {
     const saved = localStorage.getItem(`${GUEST}.${part}`);
     if (!saved) continue;
     if (!localStorage.getItem(`${key}.${part}`)) localStorage.setItem(`${key}.${part}`, saved);

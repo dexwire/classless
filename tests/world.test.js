@@ -12,6 +12,7 @@ const { RACES } = await import('../js/sigil.js');
 const { icon } = await import('../js/icons.js');
 const pictures = (await import('../js/dmicons.js')).default;
 const { clean } = await import('../js/store.js');
+const { tidy } = await import('../js/decide.js');
 const { derive } = await import('../js/rules.js');
 
 const hero = (name, more = {}) => clean({ v: 2, id: `c-${name}`, name, ancestry: 'Foxfolk', hp: 20, updatedAt: 5, items: [{ id: 'w1', name: 'Longbow', kind: 'weapon', die: 'd8', style: 'ranged', equipped: true }, { id: 'p1', name: 'Healing potion (2d4+2)', kind: 'other' }], ...more });
@@ -27,7 +28,11 @@ function explore(w) {
     const c = ways.find((s) => next(s, d));
     if (!c) continue;
     W.act(w, null, { do: 'move', unit: u.id, x: c.x, y: c.y });
-    if (next(u, d)) assert.equal(W.act(w, null, { do: 'door', unit: u.id, id: d.id }), '');
+    if (next(u, d)) {
+      assert.equal(W.act(w, null, { do: 'door', unit: u.id, id: d.id }), '');
+      // The others agree, and then the door opens.
+      if (w.vote) { for (const x of w.units) if (x.kind === 'hero' && w.vote && !w.vote.won) W.act(w, x.owner, { do: 'choose', unit: x.id, id: d.id }); W.act(w, null, { do: 'door', unit: u.id, id: d.id }); tidy(w); }
+    }
     return true;
   }
   return false;

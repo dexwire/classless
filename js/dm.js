@@ -14,11 +14,11 @@ import * as C from './campaign.js';
 
 addIcons(pictures);
 
-export const DM_TABS = [['play', 'Play', 'g.map'], ['story', 'Story', 't.rumor'], ['fight', 'Fight', 't.fight'], ['dungeon', 'Sketch', 't.dungeon']];
-export const DM_PAGES = ['play', 'story', 'fight', 'dungeon', 'enemies'];
+const DM_TABS = [['world', 'World', 'g.globe'], ['play', 'Quick dungeon', 't.door'], ['story', 'Story', 't.rumor'], ['fight', 'Fight', 't.fight'], ['dungeon', 'Sketches', 't.dungeon']];
+export const DM_PAGES = ['play', 'story', 'fight', 'world', 'dungeon', 'enemies'];
 const SCORES = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
 
-export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh, startPage }) {
+export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh, startPage, worldPage }) {
   const dm = { query: '', kind: '', mood: '', pad: 'hurt', tool: 'look', stamp: 'door', size: 'medium', players: false, editing: false, fresh: false, ideas: [], cursor: null, start: null };
   const T = C.getTable;
   const map = () => T().maps.find((m) => m.id === T().map);
@@ -295,6 +295,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   };
 
   const HELP = () => `<ol class="how">
+        <li>${icon('g.globe')}<p><b>Create a world.</b> Then tap a place on it and go inside. You build each room of that dungeon as the players open doors.</p></li>
         <li>${icon('t.rumor')}<p><b>Pick a story and read the first scene aloud.</b> Then ask, “What do you do?”</p></li>
         <li>${icon('cha')}<p><b>Tap the option closest to what they say.</b> It tells you what happens. If they do something else, decide what makes sense.</p></li>
         <li>${icon('k.roll')}<p><b>“Insight 12” means one player rolls that skill</b> and needs 12 or more. For anything else, use 10 for easy, 15 for tricky and 20 for hard.</p></li>
@@ -307,9 +308,9 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   // ---------- Page and cards ----------
 
   const page = (topbar, d20icon) => `${topbar}<div class="character dm">
-    <nav class="tabs" aria-label="Dungeon master pages">${DM_TABS.map(([key, name, pic]) => `<a href="#/dm/${key}"${key === (ui.tab === 'enemies' ? 'fight' : ui.tab) ? ' aria-current="page"' : ''}>${icon(pic)}<span>${name}</span></a>`).join('')}
+    <nav class="tabs" aria-label="Dungeon master pages">${DM_TABS.filter(([key]) => key === 'world' || key === (ui.tab === 'enemies' ? 'fight' : ui.tab)).map(([key, name, pic]) => `<a href="#/dm/${key}"${key === (ui.tab === 'enemies' ? 'fight' : ui.tab) ? ' aria-current="page"' : ''}>${icon(pic)}<span>${name}</span></a>`).join('')}
       <button class="dice-toggle" data-do="tray" aria-expanded="${ui.tray}">${d20icon}<span>Dice</span></button></nav>
-    <main class="dm-page dm-${ui.tab}"><h1 class="unseen">${{ play: 'Play', story: 'Story', fight: 'Fight', dungeon: 'Sketch', enemies: 'Enemies' }[ui.tab]}</h1>${{ play: startPage, story, fight, enemies, dungeon }[ui.tab]()}</main></div>`;
+    <main class="dm-page dm-${ui.tab}"><h1 class="unseen">${{ play: 'Play', story: 'Story', fight: 'Fight', dungeon: 'Sketch', world: 'World', enemies: 'Enemies' }[ui.tab]}</h1>${{ play: startPage, story, fight, enemies, dungeon, world: worldPage }[ui.tab]()}</main></div>`;
 
   const CARDS = { '@people': peopleCard, '@threads': threadsCard, '@notes': notesCard, '@ideas': ideasCard, '@scene': sceneCard, '@party': partyCard, '@own': ownCard };
   function card(id) {
@@ -587,5 +588,8 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
     }
   });
 
-  return { page, card, run, input, changed, form: (name, id, data, how) => forms[name]?.(id, data, how), key: () => `${store.key}.dm` };
+  return {
+    sketches: () => T().maps.map((m) => ({ id: m.id, name: m.name, place: m.theme })),
+    openSketch(id) { T().map = id; Object.assign(dm, { players: false, editing: false, fresh: false }); C.saveTable(); location.hash = '#/dm/dungeon'; },
+    page, card, run, input, changed, form: (name, id, data, how) => forms[name]?.(id, data, how), key: () => `${store.key}.dm` };
 }

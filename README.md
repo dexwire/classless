@@ -10,6 +10,8 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Paths** open with one ability, then split into three branches, and each branch splits into three again. The first step costs 1 XP, the second 2 and the third 3. Knowing any 6 opens the path's mastery for 5 XP. You can learn them all.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
 - **The table** is a grid map that grows as you explore. The dungeon master picks what is behind each door from three suggestions, or the app does it. Moving, attacks, abilities, doors, traps and loot follow the same rules as the character sheet.
+- **The world map** is where a dungeon master starts. Pick one of three made-up worlds, paint on it, place towns and dungeons, and tap any place to go inside and build it. The party and its lobby travel along.
+- **Deciding together:** the party votes on doors and on where to go next. Ties can be settled with rock paper scissors, one against one or as a knockout.
 - **Lobbies** let the dungeon master invite friends with a link. Characters stay on their player's device and can join any number of games.
 - **If the dungeon master leaves,** the players stay where they are. Everything is kept on the dungeon master's device, and the game goes on when they open it again.
 - **Voice chat** goes straight between the players' browsers. The lobby only introduces them. Some networks block direct connections, and there is no relay for those.
@@ -33,6 +35,8 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | `js/game.js` | The table: the map with its panels, invites and settings |
 | `js/world.js`, `js/places.js` | Growing the map, turns and everything that can happen on it |
 | `js/board.js`, `js/art.js` | Showing the map, and drawing it in four styles |
+| `js/worldmap.js`, `js/atlas.js`, `js/atlasart.js`, `js/atlasview.js` | The world map: its page, making and changing it, drawing it, and moving around it |
+| `js/decide.js`, `js/meet.js` | Votes and rock paper scissors: the rules, and how they look |
 | `js/net.js` | Lobbies |
 | `js/voice.js` | Voice chat |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
