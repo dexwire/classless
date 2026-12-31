@@ -1,26 +1,35 @@
-// A character's sigil: one ray per path, growing and forking as traits are
-// learned. A new character is an empty ring, and no two builds look the same.
+// A character's sigil: one ray per path around their face, growing and forking
+// as traits are learned. A new character has bare rays, and no two builds match.
 import { PATHS } from './traits.js';
+import { icon } from './icons.js';
 
 const paths = [...PATHS.values()];
+const step = 360 / paths.length;
 const at = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`; };
+// One line per ability, in the order traits.js lists them.
+const line = (mid, n) => {
+  if (n === 0) return `M${at(19, mid)}L${at(27, mid)}`;
+  const side = mid + [0, 0, -1, -1, 1, 1, 0][n] * step * 0.3;
+  return n === 1 || n === 2 || n === 4 ? `M${at(27, mid)}L${at(37, side)}` : `M${at(38.5, side)}L${at(48, side)}`;
+};
+
+export const RACES = ['Human', 'Elf', 'Dwarf', 'Halfling', 'Orc', 'Goblin', 'Tiefling', 'Dragonborn', 'Lizardfolk', 'Birdfolk', 'Giantkin', 'Trollkin', 'Fairy', 'Construct', 'Spirit'];
+// Races the player typed in get their initial instead of a picture.
+function face({ ancestry, name }) {
+  const race = RACES.find((r) => r.toLowerCase() === (ancestry || '').trim().toLowerCase());
+  if (race) return icon(`r.${race}`);
+  const letter = (name || '').match(/\p{L}/u)?.[0];
+  return letter ? `<b class="initial" aria-hidden="true">${letter.toUpperCase()}</b>` : icon('start');
+}
 
 export function sigil(ch, focus = null) {
   const owned = new Set(ch.owned);
-  const step = 360 / paths.length;
   const rays = paths.map((path, i) => {
-    const mid = i * step;
-    const joint = at(30, mid);
-    const lines = [
-      [at(15, mid), at(22, mid)], [at(23, mid), joint],
-      [joint, at(39, mid - step * 0.24)], [at(40, mid - step * 0.24), at(47, mid - step * 0.24)],
-      [joint, at(39, mid + step * 0.24)], [at(40, mid + step * 0.24), at(47, mid + step * 0.24)],
-    ];
     const on = [];
     const off = [];
-    path.abilities.forEach((a, n) => (owned.has(a.id) ? on : off).push(`M${lines[n][0]}L${lines[n][1]}`));
-    const dim = focus && focus !== path.disc.key ? ' dim' : '';
+    path.abilities.forEach((a, n) => (owned.has(a.id) ? on : off).push(line(i * step, n)));
+    const dim = focus && !focus.includes(path) ? ' dim' : '';
     return `<g class="ray${dim}" style="--hue:${path.disc.hue}"><path class="off" d="${off.join('')}"/><path class="on" d="${on.join('')}"/></g>`;
   });
-  return `<svg class="sigil" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="core" r="11"/>${rays.join('')}</svg>`;
+  return `<span class="sigil"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle class="core" r="16"/>${rays.join('')}</svg>${face(ch)}</span>`;
 }

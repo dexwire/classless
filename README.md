@@ -1,12 +1,13 @@
 # Classless
 
-A tabletop game with no classes. Everyone starts with 20 HP and nothing else, then spends XP on any trait they like. Play it at https://dexwire.github.io/classless/
+A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abilities, then spends XP on any trait they like. Play it at https://dexwire.github.io/classless/
 
 ## How it plays
 
 - **Rolls** work like D&D: d20 plus a modifier against a target number, with advantage, disadvantage and critical hits.
 - **Scores** start at 10. Each trait learned raises its score by 1, up to 20.
-- **Paths** have two shared steps, then fork into two branches. You can learn both. Steps cost 1, 2, then 3 and 4 XP on each branch.
+- **Every choice opens three more.** Pick Body, Mind or Power, then keep choosing until you reach a path.
+- **Paths** open with one ability, then split into three branches. You can learn them all. The first step costs 1 XP, the second 2 and the third 3.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
 - **Trading back** a trait is only possible while resting.
 
@@ -17,6 +18,7 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | File | What it holds |
 | --- | --- |
 | `js/traits.js` | Every trait, as editable text |
+| `js/tree.js` | How the choices are grouped in threes |
 | `js/rules.js` | How scores, attacks, rests and learning work |
 | `js/dice.js` | Dice |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
@@ -33,3 +35,7 @@ Saved characters store trait ids made from their names, so renaming a trait remo
 4. Install the [SpacetimeDB CLI](https://spacetimedb.com/install), then run `cd server && npm install && spacetime login && spacetime publish -s maincloud classless`. If that name is taken, choose another and set it as `database` in `js/config.js`.
 
 After changing the database, regenerate the browser code with `spacetime generate --lang typescript --out-dir bindings -p .` and `npm run build`.
+
+## Credits
+
+Icons by the artists of [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Fonts are Grenze Gotisch and Alegreya Sans, under the licenses in `fonts/`.
