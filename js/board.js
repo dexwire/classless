@@ -303,7 +303,7 @@ export function makeBoard(onTap) {
     wait: () => Math.max(0, busy - performance.now()),
     screen: (x, y) => { const [a, b] = toScreen(x + 0.5, y + 0.5); return [a, b]; },
     show(next, options) {
-      const fresh = !world || world.id !== next.id || world.floor !== next.floor;
+      const fresh = !world || world.id !== next.id || world.floor !== next.floor || world.level !== next.level;
       world = next; ui = options; dirty = true;
       if (fresh) { seen = Math.max(0, ...next.log.map((l) => l.n)); moves.clear(); effects = []; if (size[0]) fit(); } else play(next.log.map((l) => (l.fx ? { ...l, fx: { ...l.fx, origin: l.fx.from } } : l)), performance.now());
       start();
