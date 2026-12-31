@@ -49,6 +49,12 @@ export type MyParts = __Infer<typeof MyParts>;
 export const MyPlaces = __t.object("MyPlaces", {});
 export type MyPlaces = __Infer<typeof MyPlaces>;
 
+export const MySignals = __t.object("MySignals", {});
+export type MySignals = __Infer<typeof MySignals>;
+
+export const MyVoices = __t.object("MyVoices", {});
+export type MyVoices = __Infer<typeof MyVoices>;
+
 export const MyWishes = __t.object("MyWishes", {});
 export type MyWishes = __Infer<typeof MyWishes>;
 
@@ -70,6 +76,14 @@ export const Place = __t.object("Place", {
 });
 export type Place = __Infer<typeof Place>;
 
+export const Presence = __t.object("Presence", {
+  conn: __t.string(),
+  who: __t.identity(),
+  code: __t.string(),
+  host: __t.bool(),
+});
+export type Presence = __Infer<typeof Presence>;
+
 export const Seat = __t.object("Seat", {
   key: __t.string(),
   code: __t.string(),
@@ -80,6 +94,34 @@ export const Seat = __t.object("Seat", {
   out: __t.bool(),
 });
 export type Seat = __Infer<typeof Seat>;
+
+export const Signal = __t.object("Signal", {
+  n: __t.u64(),
+  to: __t.string(),
+  from: __t.string(),
+  json: __t.string(),
+});
+export type Signal = __Infer<typeof Signal>;
+
+export const Speaker = __t.object("Speaker", {
+  sid: __t.string(),
+  code: __t.string(),
+  id: __t.string(),
+  name: __t.string(),
+  muted: __t.bool(),
+});
+export type Speaker = __Infer<typeof Speaker>;
+
+export const Voice = __t.object("Voice", {
+  sid: __t.string(),
+  code: __t.string(),
+  who: __t.identity(),
+  conn: __t.string(),
+  id: __t.string(),
+  name: __t.string(),
+  muted: __t.bool(),
+});
+export type Voice = __Infer<typeof Voice>;
 
 export const Wish = __t.object("Wish", {
   n: __t.u64(),

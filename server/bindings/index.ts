@@ -35,14 +35,19 @@ import {
 
 // Import all reducer arg schemas
 import CloseLobbyReducer from "./close_lobby_reducer";
+import DoneSignalsReducer from "./done_signals_reducer";
 import DoneWithReducer from "./done_with_reducer";
 import JoinLobbyReducer from "./join_lobby_reducer";
+import JoinVoiceReducer from "./join_voice_reducer";
 import LeaveLobbyReducer from "./leave_lobby_reducer";
+import LeaveVoiceReducer from "./leave_voice_reducer";
 import MakeWishReducer from "./make_wish_reducer";
 import OpenLobbyReducer from "./open_lobby_reducer";
 import RemoveSeatReducer from "./remove_seat_reducer";
 import SaveCharacterReducer from "./save_character_reducer";
+import SendSignalReducer from "./send_signal_reducer";
 import ShowPartReducer from "./show_part_reducer";
+import StillHereReducer from "./still_here_reducer";
 
 // Import all procedure arg schemas
 
@@ -51,6 +56,8 @@ import MyCharactersRow from "./my_characters_table";
 import MyGuestsRow from "./my_guests_table";
 import MyPartsRow from "./my_parts_table";
 import MyPlacesRow from "./my_places_table";
+import MySignalsRow from "./my_signals_table";
+import MyVoicesRow from "./my_voices_table";
 import MyWishesRow from "./my_wishes_table";
 
 /** Type-only namespace exports for generated type groups. */
@@ -85,6 +92,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyPlacesRow),
+  mySignals: __table({
+    name: 'my_signals',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySignalsRow),
+  myVoices: __table({
+    name: 'my_voices',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyVoicesRow),
   myWishes: __table({
     name: 'my_wishes',
     indexes: [
@@ -97,14 +118,19 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("close_lobby", CloseLobbyReducer),
+  __reducerSchema("done_signals", DoneSignalsReducer),
   __reducerSchema("done_with", DoneWithReducer),
   __reducerSchema("join_lobby", JoinLobbyReducer),
+  __reducerSchema("join_voice", JoinVoiceReducer),
   __reducerSchema("leave_lobby", LeaveLobbyReducer),
+  __reducerSchema("leave_voice", LeaveVoiceReducer),
   __reducerSchema("make_wish", MakeWishReducer),
   __reducerSchema("open_lobby", OpenLobbyReducer),
   __reducerSchema("remove_seat", RemoveSeatReducer),
   __reducerSchema("save_character", SaveCharacterReducer),
+  __reducerSchema("send_signal", SendSignalReducer),
   __reducerSchema("show_part", ShowPartReducer),
+  __reducerSchema("still_here", StillHereReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

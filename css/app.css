@@ -557,6 +557,22 @@ dialog > button { justify-self: start; }
   .on-character .result { inset: auto 22rem 1.25rem auto; margin: 0; width: 26rem; }
 }
 
+.game-top { min-width: 0; }
+.mic-spot { display: contents; }
+.voice { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0 0.6rem 0.4rem; }
+.voice:empty { display: none; }
+.voice p { margin: 0; } .voice > p:not(.notice) { flex: 1; } .voice .notice { flex-basis: 100%; }
+.voice button { display: inline-flex; align-items: center; gap: 0.35rem; }
+.voice ul { flex: 1; min-width: 0; display: flex; gap: 0.35rem; margin: 0; padding: 4px; list-style: none; overflow-x: auto; }
+.voice li { flex: none; display: flex; align-items: center; gap: 0.35rem; max-width: 8.5rem; padding: 0.3rem 0.65rem 0.3rem 0.4rem; border-radius: 99px; background: var(--raised, rgb(255 255 255 / 0.08)); font-weight: 700; font-size: 0.95rem; }
+.voice li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice li svg, .voices li svg { width: 1.5rem; height: 1.5rem; flex: none; }
+.voice li.connecting { opacity: 0.6; } .voice li.blocked { outline: 2px dashed var(--danger); opacity: 0.7; }
+.voice li.talking, .voices li.talking svg { box-shadow: 0 0 0 3px #54f096; } .voices li.talking svg { border-radius: 50%; }
+.voice .hold { touch-action: none; user-select: none; -webkit-user-select: none; } .voice .hold.held { background: #54f096; color: #0c2416; }
+.voices { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.9rem; } .voices li { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; align-items: center; } .voices label { display: grid; font-weight: 700; } .voices small { grid-column: 2; color: var(--muted); } .voices input { width: 100%; min-height: 0; height: 1.8rem; padding: 0; accent-color: var(--primary); }
+.still-open { max-width: 34rem; margin: 0 auto 1.5rem; }
+
 /* The table: a map that fills the screen, with a panel that shares it */
 .on-table { overflow: hidden; overscroll-behavior: none; }
 .on-table .tray, .on-table .result { display: none; }
@@ -638,7 +654,7 @@ dialog > button { justify-self: start; }
 @media (max-width: 899px) { .game-bar .primary span { display: none; } .styles { grid-template-columns: repeat(4, minmax(0, 1fr)); } .style { font-size: 0.875rem; } }
 @media (min-width: 900px) {
   .game, .game.only-map { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 25rem; }
-  .game-bar { grid-column: 1 / -1; padding-inline: 1rem; }
+  .game-top { grid-column: 1 / -1; } .game-bar, .voice { padding-inline: 1rem; }
   .stage { grid-row: 2 / 4; } .game-tabs { grid-area: 2 / 2; border-top: 0; } .game-panel { grid-area: 3 / 2; padding: 1rem; } .game-tabs button:first-child, .game-tabs .full { display: none; }
   .game.only-panel { grid-template: auto auto minmax(0, 1fr) / 0 minmax(0, 1fr); }
   .hint { bottom: 1rem; padding: 0.7rem 1rem; font-size: 1.125rem; } .turns { left: 1rem; top: 1rem; } .zoom { right: 1rem; top: 1rem; } .roll-pop { left: 1rem; top: 5.4rem; }

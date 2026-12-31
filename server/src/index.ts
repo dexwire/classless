@@ -10,6 +10,8 @@ const MAX_PART = 600_000;
 const MAX_LOBBIES = 10;
 const MAX_SEATS = 12;
 const MAX_WAITING = 60;
+const MAX_SIGNAL = 20_000;
+const MAX_SIGNALS = 300;
 
 const character = table(
   { name: 'character' },
@@ -43,15 +45,53 @@ const wish = table(
   { n: t.u64().primaryKey().autoInc(), code: t.string().index('btree'), seat: t.string(), json: t.string() }
 );
 
-const spacetimedb = schema({ character, lobby, seat, part, wish });
+// Which connection holds which chair. After a reload the new connection can open
+// before the old one closes, and the old one must not mark the person as gone.
+const presence = table(
+  { name: 'presence' },
+  { conn: t.string().primaryKey(), who: t.identity().index('btree'), code: t.string(), host: t.bool() }
+);
+// Who is in the voice chat, and the notes two browsers swap to find each other.
+// The sound itself goes straight between them and never comes here.
+const voice = table(
+  { name: 'voice' },
+  { sid: t.string().primaryKey(), code: t.string().index('btree'), who: t.identity().index('btree'), conn: t.string().index('btree'), id: t.string(), name: t.string(), muted: t.bool() }
+);
+const signal = table(
+  { name: 'signal' },
+  { n: t.u64().primaryKey().autoInc(), to: t.string().index('btree'), from: t.string(), json: t.string() }
+);
+
+const spacetimedb = schema({ character, lobby, seat, part, wish, presence, voice, signal });
 export default spacetimedb;
 
 type Ctx = any;
-const setOnline = (ctx: Ctx, online: boolean) => {
-  for (const s of [...ctx.db.seat.who.filter(ctx.sender)]) if (s.online !== online && !online) ctx.db.seat.key.update({ ...s, online });
-  for (const l of [...ctx.db.lobby.host.filter(ctx.sender)]) if (l.online !== online && !online) ctx.db.lobby.code.update({ ...l, online });
+const connOf = (ctx: Ctx): string => ctx.connectionId?.toHexString() ?? '';
+const arrive = (ctx: Ctx, code: string, host: boolean) => {
+  const conn = connOf(ctx);
+  if (!conn) return;
+  const row = { conn, who: ctx.sender, code, host };
+  if (ctx.db.presence.conn.find(conn)) ctx.db.presence.conn.update(row);
+  else ctx.db.presence.insert(row);
 };
-export const onDisconnect = spacetimedb.clientDisconnected((ctx) => setOnline(ctx, false));
+const hangUp = (ctx: Ctx, v: any) => {
+  for (const s of [...ctx.db.signal.to.filter(v.sid)]) ctx.db.signal.n.delete(s.n);
+  ctx.db.voice.sid.delete(v.sid);
+};
+export const onDisconnect = spacetimedb.clientDisconnected((ctx: Ctx) => {
+  const conn = connOf(ctx), was = ctx.db.presence.conn.find(conn);
+  for (const v of [...ctx.db.voice.conn.filter(conn)]) hangUp(ctx, v);
+  if (!was) return;
+  ctx.db.presence.conn.delete(conn);
+  for (const p of ctx.db.presence.who.filter(ctx.sender)) if (p.code === was.code && p.host === was.host) return;
+  if (was.host) {
+    const l = ctx.db.lobby.code.find(was.code);
+    if (l && l.host.isEqual(ctx.sender)) ctx.db.lobby.code.update({ ...l, online: false });
+  } else {
+    const s = ctx.db.seat.key.find(seatKey(ctx, was.code));
+    if (s) ctx.db.seat.key.update({ ...s, online: false });
+  }
+});
 
 // ---------- Characters ----------
 
@@ -98,6 +138,7 @@ const clear = (ctx: Ctx, code: string) => {
   for (const s of [...ctx.db.seat.code.filter(code)]) ctx.db.seat.key.delete(s.key);
   for (const p of [...ctx.db.part.code.filter(code)]) ctx.db.part.key.delete(p.key);
   for (const w of [...ctx.db.wish.code.filter(code)]) ctx.db.wish.n.delete(w.n);
+  for (const v of [...ctx.db.voice.code.filter(code)]) hangUp(ctx, v);
   ctx.db.lobby.code.delete(code);
 };
 
@@ -105,8 +146,9 @@ export const openLobby = spacetimedb.reducer({ code: t.string(), title: t.string
   if (!/^[A-Z0-9]{6}$/.test(code)) throw new SenderError('Bad lobby code');
   const row = { code, host: ctx.sender, title: title.slice(0, 60), online: true, updatedAt: now(ctx) };
   const old = ctx.db.lobby.code.find(code);
+  if (old && !old.host.isEqual(ctx.sender)) throw new SenderError('That code is taken');
+  arrive(ctx, code, true);
   if (old) {
-    if (!old.host.isEqual(ctx.sender)) throw new SenderError('That code is taken');
     ctx.db.lobby.code.update(row);
     return;
   }
@@ -133,6 +175,7 @@ export const doneWith = spacetimedb.reducer({ code: t.string(), upto: t.u64() },
 export const removeSeat = spacetimedb.reducer({ code: t.string(), id: t.string() }, (ctx, { code, id }) => {
   hosted(ctx, code);
   for (const s of [...ctx.db.seat.code.filter(code)]) if (s.id === id) ctx.db.seat.key.update({ ...s, out: true, online: false });
+  for (const v of [...ctx.db.voice.code.filter(code)]) if (v.id === id) hangUp(ctx, v);
 });
 
 export const joinLobby = spacetimedb.reducer({ code: t.string(), name: t.string() }, (ctx, { code, name }) => {
@@ -140,14 +183,30 @@ export const joinLobby = spacetimedb.reducer({ code: t.string(), name: t.string(
   const key = seatKey(ctx, code);
   const old = ctx.db.seat.key.find(key);
   if (old?.out) throw new SenderError('The dungeon master has removed you from this game.');
-  if (old) { ctx.db.seat.key.update({ ...old, name: name.slice(0, 60), online: true }); return; }
+  if (old) { ctx.db.seat.key.update({ ...old, name: name.slice(0, 60), online: true }); arrive(ctx, code, false); return; }
   const others = [...ctx.db.seat.code.filter(code)];
   if (others.filter((s) => !s.out).length >= MAX_SEATS || others.length >= 60) throw new SenderError('This game is full.');
   ctx.db.seat.insert({ key, code, who: ctx.sender, id: ctx.newUuidV4().toString().replaceAll('-', ''), name: name.slice(0, 60), online: true, out: false });
+  arrive(ctx, code, false);
 });
 export const leaveLobby = spacetimedb.reducer({ code: t.string() }, (ctx, { code }) => {
   const s = ctx.db.seat.key.find(seatKey(ctx, code));
-  if (s && !s.out) ctx.db.seat.key.delete(s.key);
+  if (!s || s.out) return;
+  for (const v of [...ctx.db.voice.code.filter(code)]) if (v.id === s.id) hangUp(ctx, v);
+  ctx.db.seat.key.delete(s.key);
+});
+// Sent now and then, so a phone that slept finds out if its line is dead, and
+// everybody else sees who is really here.
+export const stillHere = spacetimedb.reducer({ code: t.string(), host: t.bool() }, (ctx, { code, host }) => {
+  if (host) {
+    const l = hosted(ctx, code);
+    if (!l.online) ctx.db.lobby.code.update({ ...l, online: true });
+  } else {
+    const s = ctx.db.seat.key.find(seatKey(ctx, code));
+    if (!s || s.out) throw new SenderError('You are not in this game');
+    if (!s.online) ctx.db.seat.key.update({ ...s, online: true });
+  }
+  arrive(ctx, code, host);
 });
 export const makeWish = spacetimedb.reducer({ code: t.string(), json: t.string() }, (ctx, { code, json }) => {
   const s = ctx.db.seat.key.find(seatKey(ctx, code));
@@ -158,6 +217,62 @@ export const makeWish = spacetimedb.reducer({ code: t.string(), json: t.string()
   if (waiting >= MAX_WAITING) throw new SenderError('Wait for the dungeon master to catch up');
   ctx.db.wish.insert({ n: 0n, code, seat: s.id, json });
 });
+
+// ---------- Voice ----------
+
+export const joinVoice = spacetimedb.reducer({ code: t.string(), sid: t.string(), host: t.bool(), muted: t.bool() }, (ctx, { code, sid, host, muted }) => {
+  if (!/^[a-z0-9]{16,40}$/.test(sid)) throw new SenderError('Bad voice id');
+  let id = 'dm', name = 'Dungeon master';
+  if (host) hosted(ctx, code);
+  else {
+    const s = ctx.db.seat.key.find(seatKey(ctx, code));
+    if (!s || s.out) throw new SenderError('You are not in this game');
+    id = s.id; name = s.name;
+  }
+  const row = { sid, code, who: ctx.sender, conn: connOf(ctx), id, name, muted };
+  const old = ctx.db.voice.sid.find(sid);
+  if (old) {
+    if (!old.who.isEqual(ctx.sender) || old.code !== code) throw new SenderError('Bad voice id');
+    ctx.db.voice.sid.update(row);
+    return;
+  }
+  // One voice per chair. A new one replaces what a closed tab left behind.
+  for (const v of [...ctx.db.voice.code.filter(code)]) if (v.id === id) hangUp(ctx, v);
+  ctx.db.voice.insert(row);
+});
+const myVoice = (ctx: Ctx, sid: string) => {
+  const v = ctx.db.voice.sid.find(sid);
+  if (!v || !v.who.isEqual(ctx.sender)) throw new SenderError('You are not in the voice chat');
+  return v;
+};
+export const leaveVoice = spacetimedb.reducer({ sid: t.string() }, (ctx, { sid }) => { hangUp(ctx, myVoice(ctx, sid)); });
+export const sendSignal = spacetimedb.reducer({ from: t.string(), to: t.string(), json: t.string() }, (ctx, { from, to, json }) => {
+  const me = myVoice(ctx, from), other = ctx.db.voice.sid.find(to);
+  if (!other || other.code !== me.code) return;
+  if (json.length > MAX_SIGNAL || [...ctx.db.signal.to.filter(to)].length >= MAX_SIGNALS) throw new SenderError('That is too much to send');
+  ctx.db.signal.insert({ n: 0n, to, from, json });
+});
+export const doneSignals = spacetimedb.reducer({ sid: t.string(), upto: t.u64() }, (ctx, { sid, upto }) => {
+  myVoice(ctx, sid);
+  for (const s of [...ctx.db.signal.to.filter(sid)]) if (s.n <= upto) ctx.db.signal.n.delete(s.n);
+});
+
+const Speaker = t.object('Speaker', { sid: t.string(), code: t.string(), id: t.string(), name: t.string(), muted: t.bool() });
+export const myVoices = spacetimedb.view({ name: 'my_voices', public: true }, t.array(Speaker), (ctx) => {
+  const codes = new Set<string>();
+  for (const l of ctx.db.lobby.host.filter(ctx.sender)) codes.add(l.code);
+  for (const s of ctx.db.seat.who.filter(ctx.sender)) if (!s.out) codes.add(s.code);
+  const found = [];
+  for (const code of codes) for (const v of ctx.db.voice.code.filter(code)) found.push({ sid: v.sid, code: v.code, id: v.id, name: v.name, muted: v.muted });
+  return found;
+});
+export const mySignals = spacetimedb.view({ name: 'my_signals', public: true }, t.array(signal.rowType), (ctx) => {
+  const found = [];
+  for (const v of ctx.db.voice.who.filter(ctx.sender)) found.push(...ctx.db.signal.to.filter(v.sid));
+  return found;
+});
+
+// ---------- What each person sees ----------
 
 // Each person sees only the lobbies they run or sit in.
 const Place = t.object('Place', { code: t.string(), title: t.string(), online: t.bool(), mine: t.bool(), seat: t.string() });
