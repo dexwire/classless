@@ -16,7 +16,7 @@ const SIDES = { n: 'north', s: 'south', e: 'east', w: 'west' }, ACROSS = { n: 's
 export function options(w, kind, among = null) {
   if (kind === 'place') return (w.atlas?.sites || []).filter((s) => s.k !== 'label' && (!among || among.includes(s.id))).map((s) => ({ id: s.id, name: s.name || 'That place', x: s.x, y: s.y }));
   const seen = new Set(w.rooms.filter((r) => r.seen).map((r) => r.id));
-  return w.doors.filter((d) => d.state !== 'open' && (seen.has(d.from) || seen.has(d.to))).map((d) => { const near = seen.has(d.from), room = w.rooms.find((r) => r.id === (near ? d.from : d.to)); return { id: d.id, name: `The ${SIDES[near ? d.dir : ACROSS[d.dir]]} door of ${room?.name || 'this room'}`, x: d.x, y: d.y }; });
+  return w.doors.filter((d) => d.state !== 'open' && !d.hidden && (seen.has(d.from) || seen.has(d.to))).map((d) => { const near = seen.has(d.from), room = w.rooms.find((r) => r.id === (near ? d.from : d.to)); return { id: d.id, name: `The ${SIDES[near ? d.dir : ACROSS[d.dir]]} door of ${room?.name || 'this room'}`, x: d.x, y: d.y }; });
 }
 export const choices = (w) => (w.vote ? options(w, w.vote.kind, w.vote.among) : []);
 export const labelOf = (w, id) => choices(w).find((o) => o.id === id)?.name || 'Somewhere else';

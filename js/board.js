@@ -125,7 +125,7 @@ export function makeBoard(onTap) {
     c.globalAlpha = 1;
     for (const d of world.doors) {
       const r = world.rooms.find((q) => q.id === d.from) || world.rooms.find((q) => q.id === d.to);
-      if (!r || !(r.seen || ui.master)) continue;
+      if (!r || !(r.seen || ui.master) || (d.hidden && !ui.master)) continue;
       const [x, y] = toScreen(d.x, d.y);
       if (x < -z || y < -z || x > w || y > h) continue;
       const pad = (4 / T) * z;
@@ -187,6 +187,7 @@ export function makeBoard(onTap) {
       c.fillStyle = aimed ? 'rgb(255 60 50 / 0.38)' : 'rgb(255 194 51 / 0.32)'; c.fill();
       c.strokeStyle = aimed ? '#ff4a3a' : '#ffc233'; c.lineWidth = Math.max(2, z * 0.05); c.stroke();
     }
+    if (u.kind === 'pet') { c.beginPath(); c.ellipse(x, y + z * 0.24, z * 0.4, z * 0.2, 0, 0, 7); c.strokeStyle = '#54f096'; c.lineWidth = Math.max(2, z * 0.05); c.stroke(); }
     if (talking.has(u.id)) {
       const beat = still() ? 0.5 : (now / 900) % 1;
       for (const k of [beat, (beat + 0.5) % 1]) { c.beginPath(); c.ellipse(x, y + z * 0.24, z * (0.4 + k * 0.32) * big, z * (0.2 + k * 0.17) * big, 0, 0, 7); c.strokeStyle = `rgb(84 240 150 / ${1 - k})`; c.lineWidth = Math.max(2.5, z * 0.07); c.stroke(); }
