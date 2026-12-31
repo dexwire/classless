@@ -1,0 +1,11 @@
+{
+  "name": "classless-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p .",
+    "build": "esbuild client.ts --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outfile=../vendor/cloud.js"
+  },
+  "dependencies": { "oidc-client-ts": "3.5.0", "spacetimedb": "2.19.0" },
+  "devDependencies": { "esbuild": "^0.25.0", "typescript": "^5.9.0" }
+}
