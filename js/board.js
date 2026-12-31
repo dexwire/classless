@@ -219,11 +219,11 @@ export function makeBoard(onTap) {
     const z = cam.z, [x, y] = toScreen(e.x + 0.5, e.y + 0.5), out = 1 - (1 - k) ** 3;
     c.save();
     c.lineCap = 'round';
-    if (e.from2 === undefined && ['hurt', 'heal', 'fall', 'miss'].includes(e.k)) {
-      const text = e.k === 'miss' ? 'Miss' : e.k === 'heal' ? `+${e.n}` : `−${e.n}`;
+    if (e.from2 === undefined && ['hurt', 'heal', 'fall', 'miss', 'xp'].includes(e.k)) {
+      const text = e.k === 'miss' ? 'Miss' : e.k === 'heal' ? `+${e.n}` : e.k === 'xp' ? `+${e.n} XP` : `−${e.n}`;
       c.globalAlpha = Math.min(1, (1 - k) * 2.4);
       c.font = `700 ${z * (e.k === 'miss' ? 0.34 : 0.56)}px "Grenze Gotisch", serif`; c.textAlign = 'center'; c.lineWidth = z * 0.12; c.lineJoin = 'round'; c.strokeStyle = '#160d22';
-      c.strokeText(text, x, y - z * (0.4 + out * 0.6)); c.fillStyle = e.k === 'heal' ? '#7dff9c' : e.k === 'miss' ? '#e8e4f4' : '#ffd84a'; c.fillText(text, x, y - z * (0.4 + out * 0.6));
+      c.strokeText(text, x, y - z * (0.4 + out * 0.6)); c.fillStyle = ['heal', 'xp'].includes(e.k) ? '#7dff9c' : e.k === 'miss' ? '#e8e4f4' : '#ffd84a'; c.fillText(text, x, y - z * (0.4 + out * 0.6));
     }
     if (e.k === 'slash' && k < 0.35) { const a = k / 0.35; c.strokeStyle = `rgb(255 255 255 / ${1 - a * 0.6})`; c.lineWidth = z * 0.12 * (1 - a) + 2; c.beginPath(); c.arc(x - z * 0.1, y, z * 0.44, -1.9 + a * 1.2, -0.7 + a * 2.6); c.stroke(); }
     if (['shot', 'cast', 'blast'].includes(e.k) && e.origin && k < 0.28) { const [ox, oy] = toScreen(e.origin[0] + 0.5, e.origin[1] + 0.5), a = k / 0.28; const g = c.createRadialGradient(ox + (x - ox) * a, oy + (y - oy) * a, 0, ox + (x - ox) * a, oy + (y - oy) * a, z * 0.34); g.addColorStop(0, '#fff'); g.addColorStop(0.35, rgba(e.hue, 0.95)); g.addColorStop(1, rgba(e.hue, 0)); c.fillStyle = g; c.fillRect(0, 0, ...size); }

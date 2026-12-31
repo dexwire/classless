@@ -8,6 +8,7 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Scores** start at 10. Each trait learned raises its score by 1, up to 20.
 - **Every choice opens three more.** Pick Body, Mind or Power, then keep choosing until you reach a path.
 - **Paths** open with one ability, then split into three branches, and each branch splits into three again. The first step costs 1 XP, the second 2 and the third 3. Knowing any 6 opens the path's mastery for 5 XP. You can learn them all.
+- **Defeated enemies** give XP to everyone in the room: 1 for a weak one, 2 for a tougher one, 3 for a dangerous one and 5 for a boss.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
 - **The table** is a grid map that grows as you explore. The dungeon master picks what is behind each door from three suggestions, or the app does it. Moving, attacks, abilities, doors, traps and loot follow the same rules as the character sheet.
 - **The world map** is where a dungeon master starts. Pick one of three made-up worlds, paint on it, place towns and dungeons, and tap any place to go inside and build it. The party and its lobby travel along. Stairs, trap doors and doors to elsewhere work both ways, and every floor stays as the party left it.

@@ -3,7 +3,7 @@
 // device runs all of this. Players' devices only ask for things and draw what
 // they are allowed to see. Everything is plain data, so it can be saved and sent.
 import { PLACES, placeNames } from './places.js';
-import { WEIGHT } from './bestiary.js';
+import { xpFor } from './bestiary.js';
 import { encounter } from './dungeon.js';
 import { trap, loot, pick, IDEAS } from './ideas.js';
 import { ABILITIES, DISCIPLINES } from './traits.js';
@@ -485,7 +485,7 @@ function hurt(w, u, n, text = '', fx = {}) {
   }
   const fell = u.hp === 0 && was > 0;
   say(w, u.name, `${text || `takes ${n} damage`}${fell ? (u.kind === 'hero' ? ' and falls.' : ' and is defeated.') : '.'}`, { tone: u.kind === 'hero' ? 'bad' : 'hit', fx: { k: fell ? 'fall' : 'hurt', x: u.x, y: u.y, n, ...fx } });
-  if (fell && u.kind === 'foe') { u.out = true; if (w.turn === u.id) nextTurn(w); }
+  if (fell && u.kind === 'foe') { u.out = true; reward(w, u); if (w.turn === u.id) nextTurn(w); }
   settle(w);
 }
 function mend(w, u, n) {
@@ -518,7 +518,7 @@ const present = (w) => w.units.filter((u) => u.kind === 'foe' && alive(u) && sho
 export function startFight(w) {
   if (!w.units.some((u) => u.kind === 'hero') || !present(w).length) return;
   if (w.mode === 'fight') { for (const u of present(w)) if (u.init === null) rollInit(w, u); sortOrder(w); return; }
-  Object.assign(w, { vote: null, hands: null, mode: 'fight', round: 1, earned: present(w).reduce((s, u) => s + WEIGHT[u.danger] * (u.boss ? 2 : 1), 0) });
+  Object.assign(w, { vote: null, hands: null, mode: 'fight', round: 1 });
   for (const u of [...w.units.filter((x) => x.kind === 'hero'), ...present(w)]) rollInit(w, u);
   sortOrder(w);
   say(w, '', 'A fight begins!', { tone: 'fight', fx: { k: 'fight' } });
@@ -544,18 +544,29 @@ export function nextTurn(w) {
     if (u && alive(u) && !u.dead) { begin(w, u.id); return; }
   }
 }
+// XP for everyone in the room where an enemy fell. A doorway counts for both rooms,
+// and whoever's turn it is counts from anywhere, so a long shot is never for nothing.
+function reward(w, foe) {
+  const g = grid(w);
+  const rooms = (u) => { const d = g.doors.get(at(u.x, u.y)); return d ? [d.from, d.to] : [g.cells.get(at(u.x, u.y))?.room.id]; };
+  const here = rooms(foe).filter(Boolean);
+  const party = w.units.filter((u) => u.kind === 'hero' && w.sheets[u.charId] && !u.dead);
+  const some = party.filter((u) => u.id === w.turn || rooms(u).some((r) => here.includes(r)));
+  if (!some.length) return;
+  const n = xpFor(foe.danger, foe.boss);
+  for (const u of some) { const ch = w.sheets[u.charId]; ch.xp = Math.min(9999, ch.xp + n); touchSheet(w, u); }
+  const names = some.map((u) => u.name);
+  const who = names.length === 1 ? names[0] : some.length === party.length ? 'Everyone' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  say(w, '', `${who} ${names.length > 1 && who !== 'Everyone' ? 'get' : 'gets'} ${n} XP.`, { tone: 'good', fx: { k: 'xp', x: foe.x, y: foe.y, n } });
+}
 // Ends the fight once one side is down.
 function settle(w) {
   if (w.mode !== 'fight' || present(w).length) return;
-  const heroes = w.units.filter((u) => u.kind === 'hero');
-  const ratio = (w.earned || 1) / Math.max(1, power(w).power);
-  const xp = ratio < 0.6 ? 1 : ratio < 1.3 ? 2 : ratio < 2.2 ? 3 : 4;
-  for (const u of heroes) { const ch = w.sheets[u.charId]; if (ch) { ch.xp = Math.min(9999, ch.xp + xp); touchSheet(w, u); } }
   calm(w);
-  say(w, '', `The fight is won. Everyone gets ${xp} XP.`, { tone: 'good', fx: { k: 'win' } });
+  say(w, '', 'The fight is won.', { tone: 'good', fx: { k: 'win' } });
 }
 function calm(w) {
-  Object.assign(w, { mode: 'explore', round: 0, turn: null, order: [], earned: 0 });
+  Object.assign(w, { mode: 'explore', round: 0, turn: null, order: [] });
   w.units = w.units.filter(alive);
   for (const u of w.units) { for (const c of Object.keys(u.ends)) relieve(w, u, c); Object.assign(u, { init: null, steps: 0, act: 0, dodge: false }); }
 }
@@ -999,7 +1010,15 @@ export const master = {
     r.rows[y - r.y] = r.rows[y - r.y].slice(0, x - r.x) + t + r.rows[y - r.y].slice(x - r.x + 1);
     return '';
   },
-  xp(w, n) { for (const u of w.units) { const ch = w.sheets[u.charId]; if (ch) { ch.xp = num(ch.xp + n, 0, 9999); touchSheet(w, u); } } say(w, '', `Everyone gets ${n} XP.`, { tone: 'good' }); },
+  // For the whole party, or for one of them. Below zero takes it away.
+  xp(w, n, id = null) {
+    const some = w.units.filter((u) => w.sheets[u.charId] && (!id || u.id === id));
+    if (!some.length) return;
+    const was = w.sheets[some[0].charId].xp;
+    for (const u of some) { const ch = w.sheets[u.charId]; ch.xp = num(ch.xp + n, 0, 9999); touchSheet(w, u); }
+    const by = id ? w.sheets[some[0].charId].xp - was : n;
+    if (by) say(w, '', `${id ? some[0].name : 'Everyone'} ${by > 0 ? 'gets' : 'loses'} ${Math.abs(by)} XP.`, { tone: by > 0 ? 'good' : '' });
+  },
   rest(w) { for (const u of w.units) { const ch = w.sheets[u.charId]; if (ch) { R.rest(ch, true); ch.resting = false; touchSheet(w, u); } } say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
   stop(w) { calm(w); say(w, '', 'The fight stops.', { tone: 'fight' }); },
   openDoor(w, d) { d.state = 'open'; for (const id of [d.from, d.to]) reveal(w, w.rooms.find((r) => r.id === id)); },
@@ -1049,7 +1068,7 @@ export function cleanWorld(raw) {
         ...spotOf(u), hp: num(u.hp, 0, max, max), max, ac: num(u.ac, 1, 60, 10), temp: num(u.temp, 0, 9999), speed: num(u.speed, 0, 60, 6), init: u.init === null || u.init === undefined ? null : num(u.init, -50, 200), steps: num(u.steps, 0, 200), act: num(u.act, 0, 9), dodge: !!u.dodge, out: !!u.out,
         conditions: some(u.conditions, 20).filter((c) => Object.hasOwn(R.CONDITIONS, c)), ends: Object.fromEntries(Object.entries(u.ends || {}).filter(([c]) => Object.hasOwn(R.CONDITIONS, c)).map(([c, n]) => [c, num(n, 0, 9999)])) };
     }),
-    sheets, mode: raw.mode === 'fight' ? 'fight' : 'explore', round: num(raw.round, 0, 9999), turn: idOr(raw.turn), order: some(raw.order, 90).map(safeId), earned: num(raw.earned, 0, 99999),
+    sheets, mode: raw.mode === 'fight' ? 'fight' : 'explore', round: num(raw.round, 0, 9999), turn: idOr(raw.turn), order: some(raw.order, 90).map(safeId),
     log: some(raw.log, 80).map((l) => ({ n: num(l?.n, 0, Number.MAX_SAFE_INTEGER), who: str(l?.who, 60), text: str(l?.text, 1200), tone: str(l?.tone, 10).replace(/\W/g, ''), fx: fxOf(l?.fx), roll: l?.roll ? { label: str(l.roll.label, 80), total: num(l.roll.total, -999, 99999), natural: num(l.roll.natural, 0, 20), detail: str(l.roll.detail, 400), dice: some(l.roll.dice, 24).map((x) => ({ sides: num(x?.sides, 2, 1000, 20), value: num(x?.value, 1, 1000, 1), dropped: !!x?.dropped })) } : null })),
     n: num(raw.n, 0, Number.MAX_SAFE_INTEGER), ask: raw.ask ? { door: safeId(raw.ask.door), by: str(raw.ask.by, 60) } : null, scene: raw.scene ? { name: str(raw.scene.name, 80), text: str(raw.scene.text, 3000) } : null,
     atlas: raw.atlas ? cleanAtlas(raw.atlas) : null, away: some(raw.away, 40).map((x) => str(x, 80)),
