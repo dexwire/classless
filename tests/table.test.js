@@ -8,6 +8,8 @@ const { ENEMIES, WEIGHT } = await import('../js/bestiary.js');
 const M = await import('../js/dungeon.js');
 const C = await import('../js/campaign.js');
 const D = await import('../js/dice.js');
+const { STORIES, MOODS } = await import('../js/stories.js');
+const { SKILLS } = await import('../js/rules.js');
 const { IDEAS } = await import('../js/ideas.js');
 const pictures = (await import('../js/dmicons.js')).default;
 const { add, useSlot, store } = await import('../js/store.js');
@@ -68,6 +70,36 @@ test('a fight: turns skip the fallen, sheets stay in step, and undo works', () =
   C.awardXp(2);
   C.endFight();
   assert.deepEqual([moss.xp, C.getTable().foes.length, C.getTable().party[0].init], [2, 0, null]);
+});
+
+test('every story is complete and only uses real skills, enemies, places and pictures', () => {
+  assert.deepEqual(MOODS.map((m) => m.stories.length), [3, 3, 3]);
+  for (const s of STORIES.values()) {
+    assert.deepEqual([s.scenes.length, s.people.length, !!s.next, !!pictures[s.pic]], [5, 3, true, true], s.title);
+    for (const x of s.scenes) {
+      assert.ok(x.read && x.secret && x.choices.length === 3 && x.choices.every(([a, b]) => a && b), x.name);
+      if (x.theme) assert.ok(M.THEMES[x.theme], x.theme);
+      for (const id of x.fight.split(' ').slice(1)) assert.ok(ENEMIES.has(id), id);
+      for (const [, skill] of x.choices.map((c) => c[1]).join(' ').matchAll(/([A-Z]\w+) \d\d\b/g)) assert.ok(SKILLS[skill] || ['Handling', 'Hand', 'Wis'].includes(skill), `${x.name}: ${skill}`);
+    }
+  }
+});
+
+test('telling a story: fights fit the players, and the ending leaves a loose end', () => {
+  const t = C.getTable();
+  const s = STORIES.get('the-last-bridge');
+  C.tell(s, MOODS[1]);
+  t.story.scenes[0].name = 'Changed';
+  assert.equal(s.scenes[0].name, 'Eleven Hours');
+  const { power } = C.power();
+  for (const x of STORIES.values()) for (const y of x.scenes.filter((z) => z.fight)) { const foes = C.sized(y.fight); assert.ok(foes.length && foes.every(([, n]) => n >= 1 && n <= 6), y.name); }
+  assert.ok(C.pointsOf(C.sized('fair goblin')) <= Math.max(1, power * 1.2));
+  assert.deepEqual(C.cleanTable(JSON.parse(JSON.stringify(t))).story, t.story);
+  t.story.scenes.at(-1).chosen = 0;
+  C.finishStory();
+  assert.equal(t.story, null);
+  assert.match(t.notes, /The Last Bridge\. The bridge held/);
+  assert.deepEqual([t.threads[0].text, t.told, t.people.length], [s.next, ['the-last-bridge'], 3]);
 });
 
 test('damaged or hostile tables are made safe, and signing in keeps the game', () => {

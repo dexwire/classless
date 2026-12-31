@@ -6,7 +6,7 @@ import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
 import { icon } from './icons.js';
 import { store, find, add, remove, touch, clean, cleanItem, newId } from './store.js';
-import { dungeonMaster, DM_TABS } from './dm.js';
+import { dungeonMaster, DM_PAGES } from './dm.js';
 import { cloud, start as startCloud, signIn, signOut } from './cloud.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -133,14 +133,14 @@ const STATUS = {
 
 // Switches between playing a character and running the game, and comes back to
 // the page that was open on each side.
-const lastPage = { play: '#/', dm: '#/dm/fight' };
+const lastPage = { play: '#/', dm: '#/dm/story' };
 const side = () => (ui.page === 'dm' ? `<a class="button primary side" href="${lastPage.play}">${icon('r.Human')}<span>Player</span></a>` : `<a class="button primary side" href="${lastPage.dm}">${icon('t.dm')}<span>Dungeon master</span></a>`);
 
 function topbar() {
   const [label, tone] = store.saveFailed ? ['Not saved', 'warn'] : STATUS[cloud.status];
   return `<header class="topbar">
     <a class="wordmark" href="#/">Classless</a>
-    <span class="topbar-end"><button class="help" data-do="help"><span class="wide">How to play</span><span class="narrow">Help</span></button><button class="status ${tone}" data-do="account">${label}</button>${side()}</span>
+    <span class="topbar-end"><button class="help" data-do="help"><span class="wide">${ui.page === 'dm' ? 'How to run it' : 'How to play'}</span><span class="narrow">Help</span></button><button class="status ${tone}" data-do="account">${label}</button>${side()}</span>
   </header>`;
 }
 
@@ -627,7 +627,7 @@ function go() {
   const before = `${ui.page}${ui.id}${ui.tab}`;
   if (m && m[1] !== ui.id) Object.assign(ui, { trail: null, pick: null, query: '' });
   if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: TABS.some(([k]) => k === m[2]) ? m[2] : 'play' });
-  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_TABS.some(([k]) => k === tab) ? tab : 'fight' }); }
+  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_PAGES.includes(tab) ? tab : 'story' }); }
   else Object.assign(ui, { page: 'home', id: null });
   lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
   if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
@@ -747,7 +747,7 @@ const act = {
   go(id) { Object.assign(ui, { query: '', trail: trailTo(id), pick: null }); render(); reveal('newest', 'start'); },
   clearquery() { ui.query = ''; render(); },
   create() { ui.creating = !ui.creating; render(); scrollTo(0, 0); },
-  help() { dialog('How to play', HELP); },
+  help() { if (ui.page === 'dm') dm.run('help'); else dialog('How to play', HELP); },
   idea(word) { ui.query = ui.query === word ? '' : word; render(); },
   show(id) { showNode(ABILITIES.get(id)); },
 };
@@ -845,7 +845,7 @@ document.addEventListener('change', async (event) => {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (data?.classlessTable) { dm.run('bringin', data); location.hash = '#/dm/fight'; record({ label: 'Your game is ready', note: 'Undo brings back what was here before.' }); return; }
+      if (data?.classlessTable) { dm.run('bringin', data); $('#sheet').close(); location.hash = '#/dm/story'; record({ label: 'Your game is ready', note: 'Undo brings back what was here before.' }); return; }
       const list = (Array.isArray(data) ? data : [data]).filter((c) => c && typeof c === 'object' && typeof c.name === 'string');
       if (!list.length) throw new Error('No characters in this file');
       list.slice(0, 100).forEach((c) => add(clean(c)));
@@ -864,7 +864,12 @@ document.addEventListener('toggle', (event) => { const id = event.target.dataset
 $('#sheet').addEventListener('close', () => {
   // An action that closed the card itself may have a result to show.
   if (!ui.sheet) return;
-  ui.sheet = null; ui.last = null; renderResult(); });
+  ui.sheet = null;
+  ui.last = null;
+  renderResult();
+  // Words typed in a card also show on the page behind it.
+  if (ui.page === 'dm') render();
+});
 $('#sheet').addEventListener('click', (event) => { if (event.target === event.currentTarget) event.currentTarget.close(); });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && ui.tray) act.tray();
