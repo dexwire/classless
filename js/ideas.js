@@ -101,7 +101,7 @@ Snow. Every step leaves a trail.
 Perfect, which makes the old folk nervous.
 A red moon. Animals will not settle.`);
 
-const fill = (text) => text.replace(/\{(\w+)\}/g, (_, key) => pick(LISTS[key]));
+export const fill = (text) => text.replace(/\{(\w+)\}/g, (_, key) => pick(LISTS[key]));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const DICE = ['1d6', '2d6', '3d6', '5d6', '7d6'];
 const coins = (tier) => (die(6) + die(6) + die(6)) * [3, 8, 20, 50, 120][tier - 1];

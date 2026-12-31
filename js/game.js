@@ -589,6 +589,8 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     $('.hint').hidden = !line;
     set('.game-panel', panel());
     const voting = meet.active();
+    // Up to the town or the world this dungeon is in.
+    set('.stages', master() && world.mode === 'explore' && hooks.hasMap?.() ? [['map', 'g.globe', 'Map'], ['town', 'g.place', 'Town']].map(([k, p, n]) => `<button data-do="map:level:${k}">${icon(p)}<span>${n}</span></button>`).join('') + `<button aria-current="step" data-do="map:stay-here">${icon('t.dungeon')}<span>Dungeon</span></button>` : '');
     $('.world-link').hidden = guest() && !world.atlas;
     set('.game-tabs', tabs().map(([k, n, p]) => [k, voting && ['party', 'people'].includes(k) ? 'Vote' : n, voting && ['party', 'people'].includes(k) ? 'g.vote' : p]).map(([k, n, p]) => btn(`tab:${k}`, `${icon(p)}<span>${n}</span>`, n === 'Vote' ? 'alert' : '', `${k === g.tab ? ' aria-current="page"' : ''}`)).join('')
       + (g.tab === 'map' ? '' : btn('full', g.full ? 'Half' : 'Full', 'full', ` aria-label="${g.full ? 'Show the map too' : 'Hide the map'}"`)));
@@ -623,7 +625,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (guest() && !world) return topbar + waiting();
     if (!world) return topbar + (net.status === 'failed' ? waiting() : `<main class="home"><h1>No game is open</h1><div class="row wrap"><a class="button primary" href="#/dm/world">Start one</a><a class="button calm" href="#/join/">Join with a code</a></div></main>`);
     return `<div class="game table-page split"><div class="game-top"><header class="game-bar"></header><div class="voice"></div></div>
-      <section class="stage" aria-label="Map"><div class="slot"></div><ol class="turns" aria-label="Turn order"></ol><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('center', icon('g.walk'), 'calm', ' aria-label="Find the party"')}<a class="button calm world-link" href="${mapLink()}" aria-label="World map">${icon('g.globe')}</a></div>
+      <section class="stage" aria-label="Map"><div class="slot"></div><ol class="turns" aria-label="Turn order"></ol><nav class="stages" aria-label="Stages of this world"></nav><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('center', icon('g.walk'), 'calm', ' aria-label="Find the party"')}<a class="button calm world-link" href="${mapLink()}" aria-label="World map">${icon('g.globe')}</a></div>
         <div class="roll-pop" role="status" aria-live="polite" hidden></div><div class="scene-card"></div><div class="hint" aria-live="polite"></div></section>
       <section class="game-panel" aria-label="Panel"></section><nav class="game-tabs" aria-label="Table"></nav></div>`;
   }

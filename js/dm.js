@@ -294,7 +294,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   };
 
   const HELP = () => `<ol class="how">
-        <li>${icon('g.globe')}<p><b>Create a world.</b> Then tap a place on it and go inside. You build each room of that dungeon as the players open doors.</p></li>
+        <li>${icon('g.globe')}<p><b>Create a world in three stages.</b> Paint the map, build its towns, then go into a dungeon. You build each room of a dungeon as the players open doors.</p></li>
         <li>${icon('t.rumor')}<p><b>Pick a story and read the first scene aloud.</b> Then ask, “What do you do?”</p></li>
         <li>${icon('cha')}<p><b>Tap the option closest to what they say.</b> It tells you what happens. If they do something else, decide what makes sense.</p></li>
         <li>${icon('k.roll')}<p><b>“Insight 12” means one player rolls that skill</b> and needs 12 or more. For anything else, use 10 for easy, 15 for tricky and 20 for hard.</p></li>

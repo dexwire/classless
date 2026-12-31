@@ -4,13 +4,24 @@ import { newId, num, str } from './store.js';
 import { PLACES } from './places.js';
 
 export const LAND = {
-  '~': ['Sea', 230], '.': ['Grass', 140], f: ['Forest', 150], h: ['Hills', 110], m: ['Mountains', 300], a: ['Farmland', 95], d: ['Desert', 75], s: ['Swamp', 125], n: ['Snow', 215], l: ['Ash and fire', 35],
+  '~': ['Sea', 230], '.': ['Grass', 140], f: ['Forest', 150], h: ['Hills', 110], m: ['Mountains', 300], a: ['Farmland', 95], d: ['Desert', 75], s: ['Swamp', 125], n: ['Snow', 215], l: ['Ash and fire', 35], j: ['Jungle', 155], v: ['Savanna', 80], r: ['Red rocks', 40],
 };
+// What the ground of a town is made of. Towns are maps too, with buildings on them.
+export const GROUND = { '.': ['Grass', 140], c: ['Cobbles', 60], b: ['Bare earth', 50], a: ['Fields', 95], g: ['Garden', 150], f: ['Trees', 150], '~': ['Water', 230], d: ['Sand', 75], n: ['Snow', 215], l: ['Ash', 35] };
+export const groundOf = (m) => (m.town ? GROUND : LAND);
+// Places that can be opened and built street by street.
+export const TOWNS = ['city', 'town', 'village', 'port'];
 export const KINDS = {
   city: 'City', town: 'Town', village: 'Village', port: 'Harbor', castle: 'Castle', tower: 'Tower', temple: 'Temple', ruins: 'Ruins', cave: 'Cave', mine: 'Mine', camp: 'Camp', inn: 'Inn', stones: 'Stone circle', graves: 'Graveyard', light: 'Lighthouse', wreck: 'Shipwreck', lair: 'Monster lair', giant: 'Great tree', treasure: 'Treasure', label: 'Words',
 };
+// Everything that can stand in a town.
+export const SPOTS = {
+  house: 'House', cottage: 'Cottage', manor: 'Manor', inn: 'Inn', market: 'Market', shop: 'Shop', smith: 'Blacksmith', potions: 'Potion shop', bakery: 'Bakery', temple: 'Temple', hall: 'Town hall', palace: 'Palace', guard: 'Guard house', prison: 'Prison', guild: 'Guild hall', library: 'Library', theater: 'Theater', arena: 'Arena', baths: 'Bath house', stable: 'Stable', mill: 'Windmill', barn: 'Barn', store: 'Warehouse', tower: 'Tower', light: 'Lighthouse', dock: 'Dock', ship: 'Ship', well: 'Well', fountain: 'Fountain', statue: 'Statue', giant: 'Great tree', graves: 'Graveyard', ruins: 'Ruins', camp: 'Tents', treasure: 'Treasure', label: 'Words',
+};
+export const kindsOf = (m) => (m.town ? SPOTS : KINDS);
 // The kind of dungeon that fits a landmark when the party goes inside.
-export const FITS = { castle: 'castle', tower: 'castle', temple: 'temple', ruins: 'temple', cave: 'cave', mine: 'cave', camp: 'goblins', inn: 'tavern', city: 'sewer', town: 'tavern', village: 'tavern', port: 'ship', graves: 'crypt', stones: 'forest', light: 'castle', wreck: 'ship', lair: 'dragon', giant: 'forest', treasure: 'cave' };
+export const FITS = { castle: 'castle', tower: 'castle', temple: 'temple', ruins: 'temple', cave: 'cave', mine: 'cave', camp: 'goblins', inn: 'tavern', city: 'sewer', town: 'tavern', village: 'tavern', port: 'ship', graves: 'crypt', stones: 'forest', light: 'castle', wreck: 'ship', lair: 'dragon', giant: 'forest', treasure: 'cave',
+  house: 'tavern', cottage: 'tavern', manor: 'castle', market: 'sewer', shop: 'tavern', smith: 'goblins', potions: 'temple', bakery: 'tavern', hall: 'castle', palace: 'castle', guard: 'castle', prison: 'sewer', guild: 'tavern', library: 'temple', theater: 'temple', arena: 'castle', baths: 'sewer', stable: 'tavern', mill: 'tavern', barn: 'goblins', store: 'sewer', dock: 'ship', ship: 'ship', well: 'sewer', fountain: 'sewer', statue: 'crypt' };
 export const WORLDS = { continent: 'Continent', island: 'One big island', islands: 'Many islands', coast: 'Coast', inland: 'Heartland', north: 'Frozen north', desert: 'Desert', ash: 'Burning lands' };
 export const WIDTHS = { small: ['Small', 24, 16], medium: ['Medium', 36, 24], large: ['Large', 48, 32] };
 const pick = (list, r = Math.random) => list[Math.floor(r() * list.length)];
@@ -23,9 +34,12 @@ const WHOLE = {
   tower: ['The Leaning Tower', 'Watcher’s Spire', 'The Quiet Tower', 'Owl Tower'], temple: ['House of Bells', 'Temple of the Tide', 'The Sunken Shrine', 'Hall of Candles'], ruins: ['The Broken Throne', 'Old Kessa', 'The Nine Steps', 'Fallen Court'], cave: ['Whisper Cave', 'The Long Dark', 'Bear’s Mouth', 'Dripstone Hollow'],
   mine: ['Deepvein Mine', 'The Lost Shaft', 'Copper Hole'], camp: ['Bandit Camp', 'Camp of the Red Flag', 'The Hunters’ Fire'], inn: ['The Last Lantern', 'The Drowned Rat', 'The Merry Bones', 'The Three Legged Goat'], stones: ['The Seven Sisters', 'Stones of the Moon', 'The Listening Ring'],
   graves: ['Hill of Names', 'The Quiet Field', 'Old Graves'], light: ['Lonely Light', 'Gull Light', 'The Eye'], wreck: ['Wreck of the Magpie', 'The Drowned Queen', 'Broken Keel'], lair: ['Wyrm’s Rest', 'The Burned Hill', 'The Bone Nest'], giant: ['Grandmother Oak', 'The World Root', 'The Old One'], treasure: ['Something buried', 'The hidden cache'],
+  manor: ['Gray Manor', 'The Old Manor', 'Widow’s House'], market: ['Market Square', 'The Long Market', 'Goose Market'], shop: ['Odds and Ends', 'The Crooked Shelf', 'Rope and Lamp'], smith: ['The Red Anvil', 'Hammer and Tongs', 'The Hot Iron'], potions: ['The Green Bottle', 'Moth and Mortar', 'The Bubbling Pot'], bakery: ['The Warm Loaf', 'Crumb and Crust'], hall: ['Town Hall', 'The Moot Hall'], palace: ['The High Palace', 'The Winter Palace'], guard: ['The Guard House', 'The Watch'], prison: ['The Stone Jug', 'The Deep Cells'], guild: ['The Adventurers’ Guild', 'House of Coins', 'The Quiet Guild'], library: ['The Old Library', 'House of Pages'], theater: ['The Gilded Mask', 'The Swan'], arena: ['The Pit', 'The Ring'], baths: ['The Steam House', 'The Blue Baths'], stable: ['The Stables'], mill: ['The Old Mill'], barn: ['The Barn'], store: ['Warehouse Row', 'The Salt Store'], dock: ['The Docks', 'Fisher’s Dock'], ship: ['The Merry Gull', 'The Gray Whale', 'The Lucky Penny'], well: ['The Wishing Well', 'The Old Well'], fountain: ['Fountain of Coins', 'The Lion Fountain'], statue: ['The Founder', 'The Nameless Hero'],
 };
-const REGION = { f: ['wood', ['The Murmurwood', 'Tanglewood', 'The Green Dark', 'Foxglove Forest', 'The Elderwood']], m: ['peaks', ['The Cold Teeth', 'The Giant’s Back', 'Thunder Peaks', 'The Iron Crown', 'The Gray Wall']], d: ['sands', ['The Bright Waste', 'The Singing Sands', 'The Dry Sea']], s: ['fen', ['The Black Fen', 'Lantern Marsh', 'The Slow Water']], n: ['snows', ['The White Quiet', 'The Frostlands', 'Winter’s Edge']], l: ['ash', ['The Cinder Fields', 'The Burned Lands']], '~': ['sea', ['The Whale Road', 'Sea of Glass', 'The Restless Sea', 'Gull Bay', 'The Deep Blue']] };
-export function nameFor(k, r = Math.random) { return WHOLE[k] ? pick(WHOLE[k], r) : pick(FRONT, r) + pick((BACK[k] || BACK.town).split(' '), r); }
+const REGION = { f: ['wood', ['The Murmurwood', 'Tanglewood', 'The Green Dark', 'Foxglove Forest', 'The Elderwood']], m: ['peaks', ['The Cold Teeth', 'The Giant’s Back', 'Thunder Peaks', 'The Iron Crown', 'The Gray Wall']], d: ['sands', ['The Bright Waste', 'The Singing Sands', 'The Dry Sea']], s: ['fen', ['The Black Fen', 'Lantern Marsh', 'The Slow Water']], n: ['snows', ['The White Quiet', 'The Frostlands', 'Winter’s Edge']], l: ['ash', ['The Cinder Fields', 'The Burned Lands']], j: ['jungle', ['The Green Maze', 'The Singing Jungle']], v: ['plains', ['The Golden Plains', 'The Lion Lands']], r: ['rocks', ['The Red Canyons', 'The Broken Mesas']], '~': ['sea', ['The Whale Road', 'Sea of Glass', 'The Restless Sea', 'Gull Bay', 'The Deep Blue']] };
+// Ordinary homes have no name until somebody gives them one.
+const PLAIN = ['house', 'cottage'];
+export function nameFor(k, r = Math.random) { if (PLAIN.includes(k)) return ''; return WHOLE[k] ? pick(WHOLE[k], r) : pick(FRONT, r) + pick((BACK[k] || BACK.town).split(' '), r); }
 
 const NOUN = { crypt: 'Crypt', cave: 'Cave', goblins: 'Hideout', castle: 'Castle', temple: 'Temple', dragon: 'Mountain', forest: 'Woods', swamp: 'Swamp', ice: 'Glacier', desert: 'Sands', sewer: 'Sewers', tavern: 'Tavern', ship: 'Ship', stars: 'Star' };
 export const nameDungeon = (place, r = Math.random) => `The ${pick(FRONT, r)} ${NOUN[place]}`;
@@ -34,8 +48,8 @@ export const SAFE = ['city', 'town', 'village', 'port', 'inn'];
 
 // ---------- Making a world ----------
 
-function dice(seed) { let h = seed >>> 0; return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function noise(r) {
+export function dice(seed) { let h = seed >>> 0; return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export function noise(r) {
   const n = 32, grid = Array.from({ length: n * n }, r), soft = (t) => t * t * (3 - 2 * t);
   const at = (x, y) => grid[(((y % n) + n) % n) * n + (((x % n) + n) % n)];
   const one = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = soft(x - i), v = soft(y - j); return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
@@ -165,7 +179,7 @@ export function addSite(m, k, x, y, more = {}) {
   if (x < 0 || y < 0 || x >= m.w || y >= m.h || m.sites.length >= 300) return null;
   const old = siteAt(m, x, y);
   if (old) return null;
-  const s = { ...site(k, x, y), sea: m.land[y][x] === '~', name: k === 'label' ? pick(REGION[m.land[y][x]]?.[1] || ['The Wide Fields', 'The Quiet Miles', 'No One’s Land']) : KINDS[k] ? nameFor(k) : '', ...more };
+  const s = { ...site(k, x, y), sea: m.land[y][x] === '~', name: k === 'label' ? pick((m.town ? null : REGION[m.land[y][x]]?.[1]) || (m.town ? ['Old Town', 'The Low Streets', 'Riverside', 'The Hill', 'Lantern Row'] : null) || ['The Wide Fields', 'The Quiet Miles', 'No One’s Land']) : kindsOf(m)[k] ? nameFor(k) : '', ...more };
   m.sites.push(s);
   return s;
 }
@@ -191,40 +205,66 @@ const swap = (rows, x, y, v) => { rows[y] = rows[y].slice(0, x) + v + rows[y].sl
 export function paint(m, what, x, y, wide = 1) {
   let changed = false;
   const set = (rows, a, b, v) => { if (rows[b][a] !== v) { swap(rows, a, b, v); changed = true; } };
-  if (what === 'road' || what === 'river' || what === 'clear') {
+  // No roads, rivers or walls under water.
+  const dry = (a, b) => { set(m.road, a, b, '0'); set(m.river, a, b, '0'); if (m.town) set(m.wall, a, b, '0'); };
+  if (['road', 'river', 'wall', 'clear'].includes(what)) {
     if (x < 0 || y < 0 || x >= m.w || y >= m.h) return false;
-    if (what === 'clear') { set(m.road, x, y, '0'); set(m.river, x, y, '0'); } else if (m.land[y][x] !== '~') set(m[what], x, y, '1');
+    if (what === 'clear') { set(m.road, x, y, '0'); set(m.river, x, y, '0'); if (m.town) set(m.wall, x, y, '0'); } else if (m[what] && m.land[y][x] !== '~') set(m[what], x, y, '1');
     return changed;
   }
-  if (!LAND[what]) return false;
+  if (!groundOf(m)[what]) return false;
+  // The bucket fills everything that touches and is the same.
+  if (!wide) {
+    const was = m.land[y]?.[x], edge = [[x, y]];
+    if (!was || was === what) return false;
+    while (edge.length) { const [a, b] = edge.pop(); if (m.land[b]?.[a] !== was) continue; set(m.land, a, b, what); if (what === '~') dry(a, b); for (const [i, j] of near4) edge.push([a + i, b + j]); }
+    return changed;
+  }
   const reach = wide - 1;
   for (let b = y - reach; b <= y + reach; b++) for (let a = x - reach; a <= x + reach; a++) {
     if (a < 0 || b < 0 || a >= m.w || b >= m.h || Math.hypot(a - x, b - y) > reach + 0.3) continue;
     set(m.land, a, b, what);
-    if (what === '~') { set(m.road, a, b, '0'); set(m.river, a, b, '0'); }
+    if (what === '~') dry(a, b);
   }
   return changed;
 }
 
-// What the players are shown: no secrets, no notes, no links.
+// ---------- Three stages: a world, the towns on it, and the dungeons in both ----------
+
+export const townOf = (m, id) => (id && m?.sites.find((s) => s.id === id && s.town)) || null;
+// Every place in the world, with those inside towns.
+export const everywhere = (m) => m.sites.flatMap((s) => [{ s, home: null }, ...(s.town ? s.town.sites.map((t) => ({ s: t, home: s })) : [])]);
+export const findSite = (m, id) => everywhere(m).find((x) => x.s.id === id) || null;
+export const findGame = (m, game) => (game && everywhere(m).find((x) => x.s.game === game)) || null;
+// The party stands at a place, which may be in a town.
+export function walkTo(m, s, home = null) {
+  m.party = { x: (home || s).x, y: (home || s).y };
+  const town = home || (s.town ? s : null);
+  m.inTown = town?.id || null;
+  if (home) home.town.party = { x: s.x, y: s.y };
+}
+export const isAt = (m, s, home = null) => (home ? m.inTown === home.id && home.town.party?.x === s.x && home.town.party.y === s.y : m.party?.x === s.x && m.party.y === s.y);
+
+// What the players are shown: no secrets, no notes, no links. Of the towns, only the one they are in.
 export function forTable(m, openGame) {
-  const here = m.sites.find((s) => s.game && s.game === openGame);
-  const party = m.party || (here ? { x: here.x, y: here.y } : null);
-  return clean({ ...m, party, out: !!here && (party.x !== here.x || party.y !== here.y), sites: m.sites.filter((s) => !s.hidden).map((s) => ({ ...s, note: '', game: null, sketch: null })) });
+  const at = findGame(m, openGame), start = at && (at.home || at.s);
+  const party = m.party || (start ? { x: start.x, y: start.y } : null), inTown = m.party ? m.inTown : at?.home?.id || null;
+  const bare = (list) => list.filter((s) => !s.hidden).map((s) => ({ ...s, note: '', game: null, sketch: null, town: s.id === inTown && s.town ? { ...s.town, sites: bare(s.town.sites) } : null }));
+  return clean({ ...m, party, inTown, out: !!at && !!m.party && !isAt(m, at.s, at.home), sites: bare(m.sites) });
 }
 
 // ---------- Making any saved or received map safe to use ----------
 
-export function clean(raw) {
+export function clean(raw, nested = false) {
   if (!raw || !Array.isArray(raw.land)) return null;
-  const w = num(raw.w, 8, 64, 36), h = num(raw.h, 6, 48, 24);
+  const w = num(raw.w, 8, 64, 36), h = num(raw.h, 6, 48, 24), town = nested || !!raw.town, kinds = town ? SPOTS : KINDS;
   const rows = (list, ok, gap) => Array.from({ length: h }, (_, y) => str(list?.[y], w).replace(ok, gap).padEnd(w, gap));
   const spot = (o) => ({ x: num(o?.x, 0, w - 1, 0), y: num(o?.y, 0, h - 1, 0) });
   const idOr = (v) => (/^[\w-]{1,40}$/.test(v) ? v : null);
   return {
     v: 1, id: idOr(raw.id) || newId(), name: str(raw.name, 60) || 'The world', style: ['ink', 'painted', 'anime', 'pixel'].includes(raw.style) ? raw.style : 'ink', w, h,
-    land: rows(raw.land, /[^~.fhmadsnl]/g, '~'), river: rows(raw.river, /[^01]/g, '0'), road: rows(raw.road, /[^01]/g, '0'),
-    sites: (Array.isArray(raw.sites) ? raw.sites : []).slice(0, 300).filter((s) => Object.hasOwn(KINDS, s?.k) || s?.k === 'dungeon').map((s) => ({ id: idOr(s.id) || newId(), k: s.k, ...spot(s), name: str(s.name, 60), note: str(s.note, 2000), place: Object.hasOwn(PLACES, s.place) ? s.place : s.k === 'dungeon' ? 'crypt' : '', game: idOr(s.game), sketch: idOr(s.sketch), hidden: !!s.hidden, sea: !!s.sea, done: !!s.done })),
-    party: raw.party ? spot(raw.party) : null, shared: !!raw.shared, auto: !!raw.auto, at: idOr(raw.at), out: !!raw.out, shown: num(raw.shown, 0, 1e9, 0), names: raw.names !== false, updatedAt: num(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0),
+    land: rows(raw.land, town ? /[^~.cbagfdnl]/g : /[^~.fhmadsnljvr]/g, '~'), river: rows(raw.river, /[^01]/g, '0'), road: rows(raw.road, /[^01]/g, '0'), ...(town ? { town: true, wall: rows(raw.wall, /[^01]/g, '0') } : {}),
+    sites: (Array.isArray(raw.sites) ? raw.sites : []).slice(0, 300).filter((s) => Object.hasOwn(kinds, s?.k) || s?.k === 'dungeon').map((s) => ({ id: idOr(s.id) || newId(), k: s.k, ...spot(s), name: str(s.name, 60), note: str(s.note, 2000), place: Object.hasOwn(PLACES, s.place) ? s.place : s.k === 'dungeon' ? 'crypt' : '', game: idOr(s.game), sketch: idOr(s.sketch), hidden: !!s.hidden, sea: !!s.sea, done: !!s.done, ...(!town && s.town ? { town: clean(s.town, true) } : {}) })),
+    party: raw.party ? spot(raw.party) : null, shared: !!raw.shared, auto: !!raw.auto, at: idOr(raw.at), inTown: idOr(raw.inTown), out: !!raw.out, shown: num(raw.shown, 0, 1e9, 0), names: raw.names !== false, updatedAt: num(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0),
   };
 }

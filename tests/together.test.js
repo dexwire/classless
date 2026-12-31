@@ -6,6 +6,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const W = await import('../js/world.js');
 const V = await import('../js/decide.js');
 const A = await import('../js/atlas.js');
+const T = await import('../js/town.js');
 const { clean } = await import('../js/store.js');
 const { PLACES } = await import('../js/places.js');
 
@@ -112,4 +113,50 @@ test('the party takes its health and its lobby to another dungeon', () => {
   assert.ok(b.n > a.n && W.cleanWorld(b).units.length === 3);
   W.moveParty(b, a);
   assert.equal(a.units.length, 3);
+});
+
+test('a town can be drawn from any place, built on, and hides nothing it should show', () => {
+  const m = A.makeAtlas({ seed: 11 });
+  for (const s of m.sites.filter((x) => A.TOWNS.includes(x.k))) for (let seed = 1; seed <= 12; seed++) {
+    const t = T.makeTown(m, s, seed);
+    assert.deepEqual(A.clean(JSON.parse(JSON.stringify(t)), true), t);
+    assert.ok(t.sites.length > 6, `${s.k} ${seed} has only ${t.sites.length}`);
+    assert.ok(t.sites.some((x) => x.k === 'dungeon') && t.sites.some((x) => x.k === 'inn'), `${s.k} ${seed}`);
+    assert.equal(new Set(t.sites.map((x) => `${x.x},${x.y}`)).size, t.sites.length);
+    for (const x of t.sites) { if (!['dock', 'ship'].includes(x.k)) assert.notEqual(t.land[x.y][x.x], '~'); assert.equal(t.road[x.y][x.x], '0'); }
+  }
+  for (const k of Object.keys(A.SPOTS)) if (k !== 'label') assert.ok(A.FITS[k], k);
+  const s = m.sites.find((x) => x.k === 'city'), t = T.blankTown(m, s);
+  assert.equal(t.sites.length, 0);
+  assert.ok(A.paint(t, 'c', 5, 5, 0)); assert.ok(t.land.every((r) => /^c+$/.test(r)), 'the bucket fills it all');
+  for (const what of ['road', 'river', 'wall']) assert.ok(A.paint(t, what, 3, 3));
+  A.paint(t, '~', 3, 3); assert.deepEqual([t.road[3][3], t.river[3][3], t.wall[3][3]], ['0', '0', '0']);
+  assert.ok(!A.paint(t, 'm', 1, 1) && !A.paint(m, 'wall', 1, 1) && !A.paint(m, 'c', 1, 1));
+  assert.ok(A.paint(m, 'j', 1, 1));
+});
+
+test('a dungeon built in a town before it had streets is still there afterwards', () => {
+  const m = A.makeAtlas({ seed: 5 }), s = m.sites.find((x) => A.TOWNS.includes(x.k));
+  s.game = 'g7'; s.town = T.makeTown(m, s, 2); s.game = null;
+  const again = A.clean(JSON.parse(JSON.stringify(m))), x = A.findGame(again, 'g7');
+  assert.equal(x.home.id, s.id); assert.equal(A.everywhere(again).filter((y) => y.s.game === 'g7').length, 1);
+  // A map from before towns had streets is read as it was.
+  const old = JSON.parse(JSON.stringify(A.makeAtlas({ seed: 5 }))); delete old.inTown;
+  assert.equal(A.clean(old).sites.length, A.makeAtlas({ seed: 5 }).sites.length);
+});
+
+test('players see the streets of the town they are in, and no other, without secrets', () => {
+  const m = A.makeAtlas({ seed: 9 }), [a, b] = m.sites.filter((x) => A.TOWNS.includes(x.k)), w = party(2);
+  a.town = T.makeTown(m, a, 1); b.town = T.makeTown(m, b, 2);
+  const [inn, d, spy] = [a.town.sites.find((x) => x.k === 'inn'), a.town.sites.find((x) => x.k === 'dungeon'), a.town.sites.find((x) => x.k === 'temple')];
+  inn.note = 'a killer sleeps here'; d.game = 'g1'; Object.assign(spy, { hidden: true, name: 'Secret Shrine' });
+  A.walkTo(m, d, a);
+  let t = A.forTable(m, 'g1');
+  assert.equal(t.inTown, a.id); assert.equal(t.out, false);
+  assert.ok(t.sites.find((x) => x.id === a.id).town && !t.sites.find((x) => x.id === b.id).town);
+  assert.doesNotMatch(JSON.stringify(t), /killer|Secret Shrine|g1/);
+  w.atlas = t;
+  assert.equal(W.act(w, null, { do: 'vote', kind: 'place', among: [inn.id, d.id] }), ''); assert.equal(V.choices(w).length, 2);
+  A.walkTo(m, inn, a); t = A.forTable(m, 'g1'); assert.equal(t.out, true);
+  A.walkTo(m, b); t = A.forTable(m, 'g1'); assert.equal(t.inTown, b.id); assert.ok(t.out);
 });
