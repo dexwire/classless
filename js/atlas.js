@@ -27,6 +27,11 @@ const WHOLE = {
 const REGION = { f: ['wood', ['The Murmurwood', 'Tanglewood', 'The Green Dark', 'Foxglove Forest', 'The Elderwood']], m: ['peaks', ['The Cold Teeth', 'The Giant’s Back', 'Thunder Peaks', 'The Iron Crown', 'The Gray Wall']], d: ['sands', ['The Bright Waste', 'The Singing Sands', 'The Dry Sea']], s: ['fen', ['The Black Fen', 'Lantern Marsh', 'The Slow Water']], n: ['snows', ['The White Quiet', 'The Frostlands', 'Winter’s Edge']], l: ['ash', ['The Cinder Fields', 'The Burned Lands']], '~': ['sea', ['The Whale Road', 'Sea of Glass', 'The Restless Sea', 'Gull Bay', 'The Deep Blue']] };
 export function nameFor(k, r = Math.random) { return WHOLE[k] ? pick(WHOLE[k], r) : pick(FRONT, r) + pick((BACK[k] || BACK.town).split(' '), r); }
 
+const NOUN = { crypt: 'Crypt', cave: 'Cave', goblins: 'Hideout', castle: 'Castle', temple: 'Temple', dragon: 'Mountain', forest: 'Woods', swamp: 'Swamp', ice: 'Glacier', desert: 'Sands', sewer: 'Sewers', tavern: 'Tavern', ship: 'Ship', stars: 'Star' };
+export const nameDungeon = (place, r = Math.random) => `The ${pick(FRONT, r)} ${NOUN[place]}`;
+// Places where people live. In a game the app runs, the party rests there.
+export const SAFE = ['city', 'town', 'village', 'port', 'inn'];
+
 // ---------- Making a world ----------
 
 function dice(seed) { let h = seed >>> 0; return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -164,6 +169,23 @@ export function addSite(m, k, x, y, more = {}) {
   m.sites.push(s);
   return s;
 }
+// In a game the app runs there are always a few dungeons nobody has cleared, not far from the party.
+export function stock(m, want = 3) {
+  const p = m.party || { x: Math.floor(m.w / 2), y: Math.floor(m.h / 2) };
+  for (let have = m.sites.filter((s) => s.k === 'dungeon' && !s.done).length; have < want; have++) if (!freshDungeon(m, p)) return;
+}
+export function freshDungeon(m, p, more = {}) {
+  const spots = [];
+  for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) {
+    const far = Math.hypot(x - p.x, y - p.y);
+    if (m.land[y][x] !== '~' && far >= 2) spots.push([x, y, far + Math.random() * 7 + (m.sites.some((s) => Math.hypot(s.x - x, s.y - y) < 3) ? 60 : 0)]);
+  }
+  const used = m.sites.filter((s) => s.k === 'dungeon').slice(-6).map((s) => s.place), kinds = Object.keys(PLACES).filter((k) => !used.includes(k)), place = pick(kinds);
+  let name = nameDungeon(place);
+  for (let i = 0; i < 9 && m.sites.some((s) => s.name.split(' ')[1] === name.split(' ')[1]); i++) name = nameDungeon(place);
+  for (const [x, y] of spots.sort((a, b) => a[2] - b[2])) { const s = addSite(m, 'dungeon', x, y, { place, name, ...more }); if (s || m.sites.length >= 300) return s; }
+  return null;
+}
 const swap = (rows, x, y, v) => { rows[y] = rows[y].slice(0, x) + v + rows[y].slice(x + 1); };
 // Paints one round dab. "what" is a kind of land, or road, river or clear.
 export function paint(m, what, x, y, wide = 1) {
@@ -202,7 +224,7 @@ export function clean(raw) {
   return {
     v: 1, id: idOr(raw.id) || newId(), name: str(raw.name, 60) || 'The world', style: ['ink', 'painted', 'anime', 'pixel'].includes(raw.style) ? raw.style : 'ink', w, h,
     land: rows(raw.land, /[^~.fhmadsnl]/g, '~'), river: rows(raw.river, /[^01]/g, '0'), road: rows(raw.road, /[^01]/g, '0'),
-    sites: (Array.isArray(raw.sites) ? raw.sites : []).slice(0, 300).filter((s) => Object.hasOwn(KINDS, s?.k) || s?.k === 'dungeon').map((s) => ({ id: idOr(s.id) || newId(), k: s.k, ...spot(s), name: str(s.name, 60), note: str(s.note, 2000), place: Object.hasOwn(PLACES, s.place) ? s.place : s.k === 'dungeon' ? 'crypt' : '', game: idOr(s.game), sketch: idOr(s.sketch), hidden: !!s.hidden, sea: !!s.sea })),
-    party: raw.party ? spot(raw.party) : null, shared: !!raw.shared, out: !!raw.out, shown: num(raw.shown, 0, 1e9, 0), names: raw.names !== false, updatedAt: num(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0),
+    sites: (Array.isArray(raw.sites) ? raw.sites : []).slice(0, 300).filter((s) => Object.hasOwn(KINDS, s?.k) || s?.k === 'dungeon').map((s) => ({ id: idOr(s.id) || newId(), k: s.k, ...spot(s), name: str(s.name, 60), note: str(s.note, 2000), place: Object.hasOwn(PLACES, s.place) ? s.place : s.k === 'dungeon' ? 'crypt' : '', game: idOr(s.game), sketch: idOr(s.sketch), hidden: !!s.hidden, sea: !!s.sea, done: !!s.done })),
+    party: raw.party ? spot(raw.party) : null, shared: !!raw.shared, auto: !!raw.auto, at: idOr(raw.at), out: !!raw.out, shown: num(raw.shown, 0, 1e9, 0), names: raw.names !== false, updatedAt: num(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0),
   };
 }

@@ -735,7 +735,7 @@ const game = gameTable({ $, esc, signed, dialog, bin, gone, dmHelp: () => dm.run
 game.onRedraw(() => { if (['play', 'join', 'world'].includes(ui.page) || (ui.page === 'dm' && ['play', 'world'].includes(ui.tab))) render(); });
 const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage });
 const maps = worldMaps({ $, esc, dialog, bin, gone, table: game, sketches: () => dm.sketches(), openSketch: (id) => dm.openSketch(id) });
-game.onNews(maps.news, maps.has);
+game.onNews(maps.news, maps.has, maps.outside);
 
 // Says what was deleted, with a way back, once the right page is open.
 function gone(name, undo, to) {

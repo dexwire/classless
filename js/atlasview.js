@@ -63,6 +63,7 @@ export function makeAtlasView(on) {
       c.setLineDash([5, 4]); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, z * 0.62, 0, 7); c.stroke(); c.setLineDash([]);
       text(`${s.name} (secret)`, x, y + z * 0.85, Math.max(12, z * 0.32));
     }
+    for (const s of m.sites) if (s.done) { const r = Math.max(8, z * 0.24), [x, y] = toScreen(s.x + 1, s.y + 0.1); c.fillStyle = '#54f096'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = '#160d22'; c.lineWidth = 2.5; c.stroke(); c.beginPath(); c.moveTo(x - r * 0.45, y); c.lineTo(x - r * 0.08, y + r * 0.4); c.lineTo(x + r * 0.5, y - r * 0.4); c.stroke(); }
     const chosen = m.sites.find((s) => s.id === ui.sel);
     if (chosen) ring(chosen, '#ffc233', beat);
     for (const v of ui.marks || []) {

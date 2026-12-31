@@ -204,6 +204,15 @@ export function heal(ch, amount) {
   ch.death = { pass: 0, fail: 0 };
 }
 
+// Coins count in silver: 1 gold is 10 silver, and 10 copper are 1 silver.
+export const purse = (ch) => ch.coins.gold * 10 + ch.coins.silver + ch.coins.copper / 10;
+export function pay(ch, silver) {
+  let left = Math.round((purse(ch) - silver) * 10);
+  if (left < 0) return false;
+  ch.coins.gold = Math.floor(left / 100); left %= 100;
+  ch.coins.silver = Math.floor(left / 10); ch.coins.copper = left % 10;
+  return true;
+}
 export function rest(ch, long) {
   const d = derive(ch);
   ch.hp = long ? d.maxHp : Math.min(d.maxHp, ch.hp + Math.ceil(d.maxHp / 2));

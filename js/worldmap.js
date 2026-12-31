@@ -4,6 +4,8 @@ import { store } from './store.js';
 import { icon } from './icons.js';
 import { PLACES } from './places.js';
 import * as A from './atlas.js';
+import { POTION } from './world.js';
+import { purse } from './rules.js';
 import { atlasPicture, landPicture, sitePicture } from './atlasart.js';
 import { makeAtlasView } from './atlasview.js';
 
@@ -27,13 +29,16 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     dataKey = key();
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(dataKey)); } catch { /* start with none */ }
-    data = { open: raw?.open || null, list: (Array.isArray(raw?.list) ? raw.list : []).map(A.clean).filter(Boolean).slice(0, MAX) };
+    data = { open: raw?.open || null, list: (Array.isArray(raw?.list) ? raw.list : []).map(A.clean).filter(Boolean).slice(0, MAX + 1) };
     return data;
   }
   function saveNow() { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(key(), JSON.stringify(all())); } catch (error) { console.error('Could not save the map', error); store.saveFailed = true; } }
   addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
   const mine = () => all().list.find((m) => m.id === all().open) || null;
   const guest = () => table.playing();
+  // In a game the app runs nobody is the dungeon master, so the map has no tools.
+  const auto = () => !guest() && !!game()?.auto.rooms && !!mine()?.sites.some((s) => s.game === game().id);
+  const simple = () => guest() || auto();
   const map = () => (guest() ? game()?.atlas || null : mine());
   const site = (id = a.sel) => map()?.sites.find((s) => s.id === id) || null;
 
@@ -53,6 +58,30 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     const next = m.shared ? A.forTable(m, w.id) : null;
     if (JSON.stringify(next) !== JSON.stringify(w.atlas)) { w.atlas = next; table.touched(); }
   }
+  // The world around a dungeon that the app runs. It is made the first time the
+  // party comes out, and used again by every later game of that kind.
+  function journey() {
+    const w = game(), { list } = all();
+    if (guest() || !w?.auto.rooms) return;
+    let m = list.find((x) => x.sites.some((s) => s.game === w.id));
+    if (!m) {
+      m = list.find((x) => x.auto);
+      if (!m) { const kinds = ['continent', 'island', 'coast', 'inland']; m = Object.assign(A.makeAtlas({ kind: kinds[Math.floor(Math.random() * kinds.length)], style: w.style }), { auto: true }); list.unshift(m); }
+      const p = m.party || { x: Math.floor(m.w / 2), y: Math.floor(m.h / 2) };
+      A.freshDungeon(m, p, { place: w.place, name: w.name, game: w.id });
+      view.fresh();
+    }
+    const s = m.sites.find((x) => x.game === w.id);
+    all().open = m.id;
+    if (!s) return;
+    if (w.done && !s.done) { s.done = true; view.fresh(); }
+    if (!m.party || !m.auto || m.at !== w.id) { m.party = { x: s.x, y: s.y }; m.at = w.id; }
+    m.shared = true;
+    if (m.auto) { const n = m.sites.length; A.stock(m); if (m.sites.length !== n) view.fresh(); }
+    saveNow(); share();
+  }
+  // Somebody took the way out, so everyone looks at the map now.
+  function outside() { journey(); const m = mine(); if (!auto()) return; m.shown += 1; Object.assign(a, { tab: 'places', sel: null, full: false, placing: null, brush: '' }); changed(); location.hash = '#/world'; }
   const shot = () => { const m = mine(); return m ? JSON.stringify({ land: m.land, river: m.river, road: m.road, sites: m.sites, party: m.party }) : ''; };
   // One change that can be taken back.
   function edit(fn, fresh = true) { const was = shot(), wrong = fn(mine()); if (was !== shot()) a.past = [...a.past, was].slice(-40); if (fresh) view.fresh(); changed(); if (typeof wrong === 'string' && wrong) note(wrong); }
@@ -60,7 +89,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
 
   // ---------- The map itself ----------
 
-  const brush = () => (!guest() && a.tab === 'build' && a.part === 'land' && a.brush && !a.placing ? { what: a.brush, wide: ['road', 'river', 'clear'].includes(a.brush) ? 1 : a.wide } : null);
+  const brush = () => (!simple() && a.tab === 'build' && a.part === 'land' && a.brush && !a.placing ? { what: a.brush, wide: ['road', 'river', 'clear'].includes(a.brush) ? 1 : a.wide } : null);
   function dab(x, y) {
     const b = brush(), m = mine();
     if (b && m && A.paint(m, b.what, x, y, b.wide)) view.touch(x - b.wide, y - b.wide, x + b.wide, y + b.wide);
@@ -87,7 +116,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   }
 
   // The panel that has room for a place's card.
-  const showCard = () => { if (!['build', 'places'].includes(a.tab)) a.tab = guest() ? 'places' : 'build'; };
+  const showCard = () => { if (!['build', 'places'].includes(a.tab)) a.tab = simple() ? 'places' : 'build'; };
 
   // ---------- Panels ----------
 
@@ -103,6 +132,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     const back = btn('unselect', '‹ Back', 'quiet');
     const head = `<div class="self">${s.k === 'label' ? icon('g.brush') : pic('site', s.id)}<div><h2>${esc(s.name || kindOf(s))}</h2><small>${esc([kindOf(s), here(s) && 'the party is here', s.hidden && 'secret'].filter(Boolean).join(', '))}</small></div></div>`;
     if (guest()) return `${back}${head}`;
+    if (auto()) return `${back}${head}${outing(s)}`;
     const d = linked(s), into = s.k !== 'label' && !s.sketch, crowd = d && d.heroes.length;
     return `${back}${head}
       ${into ? `<div class="row wrap">${btn(`enter:${s.id}`, d?.open ? 'Go back in' : 'Go inside', 'primary large')}${here(s) ? '' : btn(`goto:${s.id}`, 'Party goes here', 'calm')}</div>
@@ -115,6 +145,18 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
       <div class="row wrap">${btn(`move:${s.id}`, 'Move', 'calm')}${btn(`remove:${s.id}`, 'Remove from the map', d ? 'calm' : 'danger')}${d ? `<button class="danger" data-do="game:delete:${d.id}">Delete this dungeon</button>` : ''}</div>`;
   }
 
+  // What the party can do at a place when the app runs the game.
+  function outing(s) {
+    const d = linked(s), w = game();
+    if (s.k === 'label') return '';
+    if (A.SAFE.includes(s.k)) {
+      const buyers = w.units.filter((u) => u.kind === 'hero' && !u.owner && w.sheets[u.charId]);
+      return `<p>Friendly people, warm beds and somebody who sells potions.</p><div class="row wrap">${btn(`stay:${s.id}`, 'Stay the night', 'primary large')}</div>
+        ${here(s) && buyers.length ? `<h3>Healing potions, ${POTION} silver each</h3><div class="row wrap">${buyers.map((u) => { const rich = purse(w.sheets[u.charId]); return `<button class="calm" data-do="game:potion:${u.id}"${rich < POTION ? ' disabled' : ''}>One for ${esc(u.name)}<small> (has ${Math.floor(rich)} silver)</small></button>`; }).join('')}</div>` : ''}`;
+    }
+    return `${s.done ? '<p>You cleared this one.</p>' : '<p>Enemies here are as strong as you are when you go in.</p>'}<div class="row wrap">${btn(`enter:${s.id}`, d ? 'Go back in' : 'Go inside', s.done ? 'calm' : 'primary large')}</div>`;
+  }
+
   const undo = () => btn('undo', 'Undo', 'calm', a.past.length ? '' : ' disabled');
   function landPanel() {
     const on = (k) => a.brush === k;
@@ -122,9 +164,12 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
       <div class="tiles">${Object.entries(A.LAND).map(([k, [name]]) => tile(`brush:${k}`, 'land', k, name, on(k))).join('')}${[['road', 'Road'], ['river', 'River'], ['clear', 'Erase roads and rivers']].map(([k, n]) => btn(`brush:${k}`, `${pic('way', k)}<strong>${n}</strong>`, 'tile', ` aria-pressed="${on(k)}"`)).join('')}</div>
       <h3>Size of the brush</h3><div class="switch" role="group" aria-label="Size of the brush">${[[1, 'Small'], [2, 'Medium'], [3, 'Large'], [5, 'Huge']].map(([n, name]) => btn(`wide:${n}`, name, '', ` aria-pressed="${a.wide === n}"`)).join('')}</div>`;
   }
+  // New dungeons first, then other places to explore, then towns.
+  const rank = (s) => (s.done ? 3 : s.k === 'dungeon' ? 0 : A.SAFE.includes(s.k) ? 2 : 1);
+  const byUse = (s, t) => { const p = map().party; return rank(s) - rank(t) || (p ? Math.hypot(s.x - p.x, s.y - p.y) - Math.hypot(t.x - p.x, t.y - p.y) : 0); };
   function placesPanel() {
     const m = map();
-    if (guest()) return `<h2>${esc(m.name)}</h2><ul class="options">${m.sites.filter((s) => s.k !== 'label').map((s) => `<li>${btn(`see:${s.id}`, `${pic('site', s.id)}<span>${esc(s.name || kindOf(s))}</span>${here(s) ? '<b>Here</b>' : ''}`, 'option')}</li>`).join('')}</ul>`;
+    if (simple()) return `<h2>${auto() ? 'Where to next?' : esc(m.name)}</h2><ul class="options">${m.sites.filter((s) => s.k !== 'label').sort(byUse).map((s) => `<li>${btn(`see:${s.id}`, `${pic('site', s.id)}<span>${esc(s.name || kindOf(s))}</span>${here(s) ? '<b>Here</b>' : s.done ? '<b>Cleared</b>' : ''}`, 'option')}</li>`).join('')}</ul>`;
     return `<div class="row wrap"><p class="grow">Pick something, then tap the map. Tap anything already there to open it.</p>${undo()}</div>
       <div class="tiles">${Object.entries(A.KINDS).map(([k, name]) => tile(`put:${k}`, 'kind', k, name, a.placing?.k === k)).join('')}</div>`;
   }
@@ -138,7 +183,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   // The closest places are the likely choices, dungeons before anything else.
   function likely() {
     const m = mine(), p = m.party || { x: m.w / 2, y: m.h / 2 };
-    return m.sites.filter((s) => s.k !== 'label' && !s.hidden && !here(s)).sort((s, t) => (t.k === 'dungeon') - (s.k === 'dungeon') || Math.hypot(s.x - p.x, s.y - p.y) - Math.hypot(t.x - p.x, t.y - p.y)).slice(0, 3).map((s) => s.id);
+    return m.sites.filter((s) => s.k !== 'label' && !s.hidden && !here(s) && !s.done).sort((s, t) => (t.k === 'dungeon') - (s.k === 'dungeon') || Math.hypot(s.x - p.x, s.y - p.y) - Math.hypot(t.x - p.x, t.y - p.y)).slice(0, 3).map((s) => s.id);
   }
   function partyPanel() {
     const w = game(), m = map(), block = meet.active() ? meet.block() : '';
@@ -150,30 +195,31 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
       ${m.sites.some((s) => s.k !== 'label' && !s.hidden) ? `<div class="chips" role="group" aria-label="Places to vote on">${m.sites.filter((s) => s.k !== 'label' && !s.hidden).sort((s, t) => picked.includes(t.id) - picked.includes(s.id)).map((s) => btn(`among:${s.id}`, esc(s.name || kindOf(s)), 'chip', ` aria-pressed="${picked.includes(s.id)}"`)).join('')}</div>
       <div class="row wrap">${btn('ask', `${icon('g.vote')}<span>Let the party vote</span>`, 'primary with-icon', picked.length > 1 && list.length ? '' : ' disabled')}</div><p class="muted">${list.length ? 'Choose at least two places. You can always just tap a place and send the party there.' : 'Nobody is playing yet. Go inside a dungeon to add players.'}</p>` : '<p class="muted">Put some places on the map first.</p>'}`;
     return `${block}${people || (w ? '' : '<p>Nobody is playing yet. Go inside a dungeon to add players or invite them.</p>')}${where}
-      ${w ? `<h3>What players see</h3><label class="check"><input type="checkbox" data-change="map:shared"${m.shared ? ' checked' : ''} /><span>Players can open this map<small>Never your notes or anything secret.</small></span></label>${btn('present', 'Show it to them now', 'calm')}` : ''}
-      ${m.party ? '' : btn('placeparty', 'Put the party on the map', 'calm')}${meet.begin()}`;
+      ${auto() ? meet.begin() : `${w ? `<h3>What players see</h3><label class="check"><input type="checkbox" data-change="map:shared"${m.shared ? ' checked' : ''} /><span>Players can open this map<small>Never your notes or anything secret.</small></span></label>${btn('present', 'Show it to them now', 'calm')}` : ''}
+      ${m.party ? '' : btn('placeparty', 'Put the party on the map', 'calm')}${meet.begin()}`}`;
   }
 
   // ---------- Putting it on screen ----------
 
-  const tabs = () => (guest() ? PLAYER : MASTER.filter(([k]) => k !== 'log' || game()));
+  const tabs = () => (simple() ? PLAYER : MASTER.filter(([k]) => k !== 'log' || game()));
   const buildPanel = () => `<div class="switch" role="group" aria-label="What to build">${[['dungeons', 'Dungeons'], ['places', 'Places'], ['land', 'Land']].map(([k, n]) => btn(`part:${k}`, n, '', ` aria-pressed="${a.part === k}"`)).join('')}</div>${{ dungeons: dungeonsPanel, places: placesPanel, land: landPanel }[a.part]()}`;
   function header() {
     const m = map(), w = game();
-    return `<a class="quiet button back" href="${guest() ? '#/play' : '#/dm/world'}" aria-label="Leave the map">‹</a><p class="where"><b>${esc(m.name)}</b><small>World map</small></p>
-      ${table.line()}${guest() ? `<a class="button primary" href="#/play">Back inside</a>` : `${w ? `<a class="button calm to-table" href="#/play">${icon('t.door')}<span>${esc(w.name)}</span></a>` : ''}${btn('settings', icon('g.paint'), 'calm', ' aria-label="Look and options"')}`}`;
+    return `<a class="quiet button back" href="${guest() ? '#/play' : auto() ? '#/' : '#/dm/world'}" aria-label="Leave the map">‹</a><p class="where"><b>${esc(m.name)}</b><small>World map</small></p>
+      ${table.line()}${simple() ? `<a class="button ${w?.done ? 'calm' : 'primary'}" href="#/play">Back inside</a>${guest() ? '' : btn('settings', icon('g.paint'), 'calm', ' aria-label="Look and options"')}` : `${w ? `<a class="button calm to-table" href="#/play">${icon('t.door')}<span>${esc(w.name)}</span></a>` : ''}${btn('settings', icon('g.paint'), 'calm', ' aria-label="Look and options"')}`}`;
   }
   function hint() {
     if (a.note) return `<p>${esc(a.note)}</p>`;
     if (a.placing) return `<p>${a.placing.move ? 'Tap the new spot.' : a.placing.party ? 'Tap where the party is.' : `Tap the map to add: <b>${esc(a.placing.name)}</b>`}</p>${btn('stopplacing', a.placing.once ? 'Cancel' : 'Done', a.placing.once ? 'calm' : 'primary')}`;
     const said = meet.line();
     if (said || guest()) return said;
+    if (auto()) return a.sel ? '' : '<p>Tap a dungeon to explore it, or a town to rest.</p>';
     return a.sel || a.brush || table.dungeons().some((d) => map().sites.some((s) => s.game === d.id)) ? '' : '<p>Tap any place to go inside and build it.</p>';
   }
   function paint() {
     const root = $('.world-page'), m = map();
     if (!root || !m) return;
-    if (!tabs().some(([k]) => k === a.tab) || (wide() && a.tab === 'map')) a.tab = guest() ? 'places' : 'build';
+    if (!tabs().some(([k]) => k === a.tab) || (wide() && a.tab === 'map')) a.tab = simple() ? 'places' : 'build';
     root.className = `game world-page ${a.tab === 'map' ? 'only-map' : a.full ? 'only-panel' : 'split'}`;
     const s = site();
     table.set('.game-bar', header());
@@ -218,7 +264,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   function page(topbar) {
     if (guest() && !game()) return table.page(topbar);
     if (table.moved()) return table.page(topbar);
-    if (!guest()) table.wake();
+    if (!guest()) { table.wake(); journey(); }
     if (!map()) return `${topbar}<main class="home"><h1>${guest() ? 'There is no world map yet' : 'No map is open'}</h1><div class="row wrap"><a class="button primary" href="${guest() ? '#/play' : '#/dm/world'}">${guest() ? 'Back to the game' : 'Make one'}</a></div></main>`;
     return `<div class="game world-page split"><div class="game-top"><header class="game-bar"></header><div class="voice"></div></div>
       <section class="stage" aria-label="World map"><div class="slot"></div><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('whole', icon('g.globe'), 'calm', ' aria-label="Show the whole map"')}${btn('find', icon('g.walk'), 'calm', ' aria-label="Find the party"')}</div><div class="hint" aria-live="polite"></div></section>
@@ -297,14 +343,18 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     placeparty() { a.placing = { party: true, once: true }; a.full = false; paint(); },
     sketch: (id) => openSketch(id),
     goto(id) { const s = site(id) || mine()?.sites.find((x) => x.id === id); if (!s) return; edit(() => arrive(s), false); note(`The party travels to ${s.name || kindOf(s)}.`); if (!$('.world-page')) location.hash = '#/world'; },
+    stay(id) { const s = site(id); arrive(s); mine().at = game().id; changed(); table.run('rest'); note(`Everyone sleeps well in ${s.name}.`); },
     enter(id) {
-      const m = mine(), s = m?.sites.find((x) => x.id === id);
+      const m = mine(), s = m?.sites.find((x) => x.id === id), away = auto() && s?.game !== game().id;
       if (!s) return;
+      if (auto() && A.SAFE.includes(s.k)) { acts.stay(id); return; }
       if (s.sketch) { acts.goto(id); return; }
       if (!linked(s)) s.game = table.make({ place: s.place || A.FITS[s.k] || 'crypt', name: s.name || kindOf(s), style: m.style });
       arrive(s);
       const was = game()?.id;
       table.visit(s.game);
+      // The way there takes a night, so everyone arrives rested.
+      if (away) { m.at = s.game; table.run('rest'); }
       changed();
       saveNow();
       if (was === s.game || game()) location.hash = '#/play';
@@ -355,6 +405,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
       if (sign !== sheet) { sheet = sign; view.fresh(); }
     } else {
       // Opened from the Play page: the party stands wherever that dungeon is.
+      if (w.auto.rooms) { const m = all().list.find((x) => x.sites.some((s) => s.game === w.id)); if (m) all().open = m.id; }
       if (seen?.id !== w.id) { const m = mine(), s = m?.sites.find((x) => x.game === w.id); if (s) { m.party = { x: s.x, y: s.y }; saveNow(); } }
       seen = { id: w.id };
       share();
@@ -365,7 +416,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
 
   addEventListener('resize', () => paint());
   return {
-    page, mount, startPage, decorate, key, news, paint,
+    page, mount, startPage, decorate, key, news, paint, outside,
     has: () => !!map(),
     run(name, ...args) { acts[name]?.(...args); },
     input([name], el) {
