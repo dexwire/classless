@@ -14,6 +14,8 @@ import * as V from './decide.js';
 import { clean as cleanAtlas } from './atlas.js';
 import { gifts, powerOf, petOf } from './powers.js';
 import * as R from './rules.js';
+import * as G from './goods.js';
+import { drinking } from './gear.js';
 import * as D from './dice.js';
 
 export const STYLES = { ink: 'Ink map', painted: 'Painted', anime: 'Anime', pixel: 'Pixel' };
@@ -163,6 +165,7 @@ export function might(xp) {
   const i = Math.max(1, MIGHT.findIndex(([x]) => x > xp)), [[x0, y0], [x1, y1]] = xp >= 260 ? MIGHT.slice(-2) : MIGHT.slice(i - 1, i + 1);
   return y0 + ((Math.min(xp, 400) - x0) / (x1 - x0)) * (y1 - y0);
 }
+const crew = (w) => w.units.filter((u) => u.kind === 'hero' && w.sheets[u.charId]).map((u) => w.sheets[u.charId]);
 export function power(w) {
   // XP that is not spent yet counts for half: it is strength they could have.
   const worth = w.units.filter((u) => u.kind === 'hero' && w.sheets[u.charId]).map((u) => { const ch = w.sheets[u.charId]; return R.derive(ch).spent + ch.xp / 2; });
@@ -258,6 +261,15 @@ function puddle(rows, exits, entry) {
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (rows[y][x] === FLOOR && Math.hypot(x - cx, (y - cy) * 1.2) < rad) rows[y][x] = POOL;
   for (const e of exits) join(rows, e.ix, e.iy);
   if (entry) join(rows, ...entry);
+  // Ground that the water cut off goes under too, so nothing ever stands out of reach.
+  const lands = [], seen = new Set();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (rows[y][x] !== FLOOR || seen.has(at(x, y))) continue;
+    const land = [[x, y]]; seen.add(at(x, y));
+    for (const [i, j] of land) for (const [ax, ay] of Object.values(DIRS)) if (rows[j + ay]?.[i + ax] === FLOOR && !seen.has(at(i + ax, j + ay))) { seen.add(at(i + ax, j + ay)); land.push([i + ax, j + ay]); }
+    lands.push(land);
+  }
+  for (const land of lands.sort((a, b) => b.length - a.length).slice(1)) if (!land.some(([x, y]) => exits.some((e) => e.ix === x && e.iy === y) || (entry && entry[0] === x && entry[1] === y))) for (const [x, y] of land) rows[y][x] = POOL;
 }
 
 // Furniture, enemies, traps and treasure for a planned room.
@@ -296,20 +308,20 @@ function fill(w, plan, door) {
   };
   const near = (c) => -far(c, mid), back = (c) => (door ? far(c, door) : near(c));
   const area = cells.length;
-  if (room.inside === 'boss') { put(w.auto.rooms ? 'exit' : pick(['stairs', 'stairs', 'trapdoor']), back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true) }); }
-  if (room.inside === 'treasure') { put('chest', back, { loot: loot(tier, D.die(4) === 1) }); if (D.die(3) === 1) put('coins'); }
+  if (room.inside === 'boss') { put(w.auto.rooms ? 'exit' : pick(['stairs', 'stairs', 'trapdoor']), back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true, crew(w)) }); }
+  if (room.inside === 'treasure') { put('chest', back, { loot: loot(tier, D.die(4) === 1, crew(w)) }); if (D.die(3) === 1) put('coins'); }
   if (room.inside === 'rest') { put('fire', near); if (D.die(2) === 1) put('fountain'); }
-  if (room.inside === 'puzzle') { put(pick(['altar', 'fountain', 'shelf']), near); put(pick(['shelf', 'chest', 'lever', 'statue']), back, { loot: loot(tier) }); }
+  if (room.inside === 'puzzle') { put(pick(['altar', 'fountain', 'shelf']), near); put(pick(['shelf', 'chest', 'lever', 'statue']), back, { loot: loot(tier, false, crew(w)) }); }
   if (room.inside === 'trap' || (room.inside === 'treasure' && D.die(3) === 1)) {
     const t = trap(tier);
     const n = (re, d) => +(t.text.match(re)?.[1] || d);
     const c = spot((q) => -far(q, mid))[0];
     if (c) room.trap = { name: t.name, text: t.text, x: c.x, y: c.y, r: area > 40 ? 1 : 0, find: n(/Spot it with an? (\d+)/, 12), dc: n(/, (\d+) or more/, 12), save: (t.text.match(/Resist with (\w{3})/)?.[1] || 'Dex').toLowerCase(), dmg: t.text.match(/(\d+d\d+)/)?.[1] || '1d6', type: t.text.match(/\d+d\d+ (\w+)/)?.[1] || 'damage', found: false, done: false };
-    if (room.inside === 'trap' && D.die(2) === 1) put('chest', back, { loot: loot(tier) });
+    if (room.inside === 'trap' && D.die(2) === 1) put('chest', back, { loot: loot(tier, false, crew(w)) });
   }
   // Something hidden, for whoever looks closely.
-  if (!['boss', 'trap'].includes(room.inside) && w.rooms.length && D.die(4) === 1) { const c = spot((q) => (edge(q) ? 1 : 0))[0]; if (c) room.secret = { x: c.x, y: c.y, dc: 11 + D.die(5), loot: loot(tier, D.die(3) === 1), found: false }; }
-  if (['easy', 'fair', 'hard'].includes(room.inside) && D.die(3) === 1) put('chest', back, { loot: loot(tier) });
+  if (!['boss', 'trap'].includes(room.inside) && w.rooms.length && D.die(4) === 1) { const c = spot((q) => (edge(q) ? 1 : 0))[0]; if (c) room.secret = { x: c.x, y: c.y, dc: 11 + D.die(5), loot: loot(tier, D.die(3) === 1, crew(w)), found: false }; }
+  if (['easy', 'fair', 'hard'].includes(room.inside) && D.die(3) === 1) put('chest', back, { loot: loot(tier, false, crew(w)) });
   const kinds = p.look.props.split(' ');
   const amount = room.inside === 'empty' ? 2 : Math.round(area / 6);
   for (let i = 0; i < amount; i++) {
@@ -497,7 +509,7 @@ export function moveParty(from, to) {
   if (from === to) return;
   if (from.mode === 'fight') calm(from);
   to.n = Math.max(to.n, from.n) + 1;
-  Object.assign(to, { won: from.won, code: from.code || to.code, scene: null, vote: null, agreed: null, hands: null, atlas: from.atlas || to.atlas });
+  Object.assign(to, { won: from.won, code: from.code || to.code, scene: null, nights: from.nights || 0, sold: from.sold || [], market: null, vote: null, agreed: null, hands: null, atlas: from.atlas || to.atlas });
   for (const old of from.units.filter((u) => u.kind === 'hero')) {
     const u = addHero(to, from.sheets[old.charId], old.owner);
     if (u) { u.hue = old.hue; u.look = old.look; }
@@ -1009,13 +1021,25 @@ export function studied(w, x) {
 // Can this hero see an enemy's numbers?
 export const knows = (w, u, x) => !!fxOf(x, 'known') || (u?.kind === 'hero' && !!own(w, u).lore);
 
+// Puts something new in a hero's bag. Equal things share a line.
+function gain(ch, what) {
+  const item = cleanItem({ ...what, id: newId(), qty: 1, equipped: false });
+  const same = ['other', 'scroll'].includes(item.kind) && ch.items.find((i) => i.kind === item.kind && i.name === item.name && i.spell === item.spell && i.qty < 9999);
+  if (same) { same.qty += 1; return same; }
+  ch.items.push(item);
+  G.tryOn(ch, item);
+  return item;
+}
 const WEALTH = [15, 30, 60, 120, 250];
 function pocket(w, u, text) {
   const ch = w.sheets[u.charId], things = [];
   for (const [, n, c] of text.matchAll(/(\d+) (gold|silver|copper)/g)) ch.coins[c] = Math.min(9999999, ch.coins[c] + +n);
   for (const s of text.replace(/(\d+) (gold|silver|copper)/g, '').replace(/\.$/, '').split(/, | and (?=[a-z]* ?[a-zA-Z])/).map((x) => x.trim()).filter((x) => x.length > 2)) things.push(s);
-  for (const s of things) if (ch.items.length < 200) ch.items.push(cleanItem({ id: newId(), name: s[0].toUpperCase() + s.slice(1), kind: 'other' }));
+  const news = [];
+  for (const s of things) if (ch.items.length < 200) news.push(gain(ch, G.gearFrom(s) || { name: s.replace(/^an? (?=.*potion)/i, '').replace(/^./, (c) => c.toUpperCase()), kind: 'other' }));
   touchSheet(w, u);
+  // Better gear than what they had is put on at once.
+  return news.filter((i) => i.equipped).map((i) => i.name).join(' and ');
 }
 function pinch(w, u, x) {
   if (fxOf(x, 'robbed')) return false;
@@ -1028,7 +1052,7 @@ function pinch(w, u, x) {
 }
 function potion(w, u, dice) {
   const ch = w.sheets[u.charId], many = own(w, u).doublebrew ? 2 : 1;
-  for (let i = 0; i < many; i++) if (ch.items.length < 200) ch.items.push(cleanItem({ id: newId(), name: `Healing potion (${dice})`, kind: 'other' }));
+  for (let i = 0; i < many; i++) if (ch.items.length < 200) gain(ch, { name: `Healing potion (${dice})`, kind: 'other' });
   touchSheet(w, u);
   say(w, u.name, `has ${many > 1 ? 'two new healing potions' : 'a new healing potion'}.`, { tone: 'good' });
 }
@@ -1048,7 +1072,7 @@ function help(w, u, x, a, [k, v, ...rest]) {
     share: () => { const some = Math.min(20, x.max - x.hp, u.hp - 1); if (some > 0) { mend(w, x, some); R.damage(w.sheets[u.charId], some); touchSheet(w, u); } },
     fetch: () => { const c = freeNear(w, u, 3); if (c && far(x, u) > 1) jump(w, x, c.x, c.y); }, gather: () => { const c = x !== u && far(x, u) > 2 && freeNear(w, u, 6); if (c) jump(w, x, c.x, c.y); }, swap: () => { const c = { x: x.x, y: x.y }; jump(w, x, u.x, u.y); jump(w, u, c.x, c.y); },
     shape: () => give(w, x, 'shape', { v }), rest: () => { rested(w, [x], false); }, dmgself: () => { ch.hp = 1; touchSheet(w, x); },
-    loot: () => { const found = loot(power(w).tier, v === 'rich'); pocket(w, x, found); say(w, x.name, `has something of worth: ${found}`, { tone: 'good', fx: { k: 'loot', x: x.x, y: x.y } }); }, gold: () => { const some = WEALTH[power(w).tier - 1]; pocket(w, x, `${some} silver`); say(w, x.name, `makes ${some} silver.`, { tone: 'good' }); }, potion: () => potion(w, x, v),
+    loot: () => { const found = loot(power(w).tier, v === 'rich', [w.sheets[x.charId]]); pocket(w, x, found); say(w, x.name, `has something of worth: ${found}`, { tone: 'good', fx: { k: 'loot', x: x.x, y: x.y } }); }, gold: () => { const some = WEALTH[power(w).tier - 1]; pocket(w, x, `${some} silver`); say(w, x.name, `makes ${some} silver.`, { tone: 'good' }); }, potion: () => potion(w, x, v),
     pet: () => { const kind = petOf([v, ...rest].join(':')); for (let i = 0; i < kind.many; i++) addPet(w, u, kind, 10); say(w, u.name, 'is not alone any more.', { tone: 'good' }); },
     scout: () => scout(w, u, true), search: () => searchRoom(w, u, 99), unlock: () => { const l = locksNear(w, u); for (const d of l) d.state = 'shut'; say(w, u.name, `opens ${l.length > 1 ? 'every lock' : 'the lock'} here.`, { tone: 'good' }); },
     trapoff: () => { const r = roomOf(w, u); if (r?.trap) { r.trap.found = r.trap.done = true; say(w, u.name, `makes a trap safe: ${r.trap.name}.`, { tone: 'good', fx: { k: 'spot', x: r.trap.x, y: r.trap.y } }); } },
@@ -1116,9 +1140,10 @@ function wasted(w, u, p, who) {
   return '';
 }
 
-function useAbility(w, u, a, target, spot) {
+// Anybody can read a scroll. It casts its spell once and is gone.
+function useAbility(w, u, a, target, spot, scroll = null) {
   const ch = w.sheets[u.charId], p = powerOf(a);
-  if (!ch.owned.includes(a.id)) return 'You have not learned that.';
+  if (!scroll && !ch.owned.includes(a.id)) return 'You have not learned that.';
   if (p.dm) {
     if (w.auto.rooms) return NEEDS_MASTER;
     if (!R.canUse(ch, a)) return 'You have used that up. Rest to get it back.';
@@ -1128,24 +1153,25 @@ function useAbility(w, u, a, target, spot) {
   }
   if (!p.aim) return p.when ? 'That happens by itself when you need it.' : 'That is always on.';
   if (p.free && w.mode === 'fight' && !a.uses && !a.mp && u.did.includes(a.id)) return 'You can do that once each turn.';
-  const spell = isSpell(a), shapes = spell ? allOf(u, 'shape').map((f) => f.v) : [], cheap = shapes.includes('free') ? a.mp : 0;
+  const spell = isSpell(a), shapes = spell && !scroll ? allOf(u, 'shape').map((f) => f.v) : [], cheap = shapes.includes('free') ? a.mp : 0;
   ch.mp += cheap;
-  if (!R.canUse(ch, a)) { ch.mp -= cheap; return ch.mp < (a.mp || 0) ? 'Not enough magic.' : 'You have used that up. Rest to get it back.'; }
+  if (!scroll && !R.canUse(ch, a)) { ch.mp -= cheap; return ch.mp < (a.mp || 0) ? 'Not enough magic.' : 'You have used that up. Rest to get it back.'; }
   const wrong = aimed();
   if (typeof wrong === 'string') { ch.mp -= cheap; return wrong; }
   let who = wrong;
   const aim = aimOf(a, w, u), d = R.derive(ch), g = own(w, u);
+  if (scroll) { const least = 2 + Math.floor(power(w).tier / 2); d.mods.mag = Math.max(d.mods.mag, least); d.attackMods.spell = Math.max(d.attackMods.spell, least); }
   const hostile = ['foe', 'foes', 'burst'].includes(aim.at) || (aim.at === 'spot' && !aim.go);
   if (shapes.includes('twice') && hostile && who.length === 1) { const more = present(w).filter((x) => x.hp > 0 && x !== who[0]).sort((x, y) => far(x, who[0]) - far(y, who[0]))[0]; if (more) who = [...who, more]; }
-  R.spend(ch, a);
+  if (!scroll) R.spend(ch, a); else if (scroll.qty > 1) scroll.qty -= 1; else ch.items = ch.items.filter((x) => x !== scroll);
   if (cheap) ch.mp = Math.max(0, ch.mp);
   if (shapes.includes('cheap')) ch.mp = Math.min(d.maxMp, ch.mp + 2);
   if (shapes.includes('seek')) give(w, u, 'seek', { n: 1 });
-  if (spell) u.fx = (u.fx || []).filter((f) => f.k !== 'shape');
+  if (spell && !scroll) u.fx = (u.fx || []).filter((f) => f.k !== 'shape');
   touchSheet(w, u);
   if (p.free && w.mode === 'fight') u.did.push(a.id);
   const hue = a.dmgType ? hueOf(a.dmgType) : a.path.hue, to = spot && aim.at === 'spot' ? spot : who[0] || u;
-  say(w, u.name, `uses ${a.name}. ${a.text}`, { tone: 'cast', fx: { k: hostile ? (['spot', 'burst', 'foes'].includes(aim.at) ? 'blast' : 'cast') : 'bless', x: to.x, y: to.y, from: [u.x, u.y], r: aim.radius || 0, hue } });
+  say(w, u.name, `${scroll ? 'reads a scroll of' : 'uses'} ${a.name}. ${a.text}`, { tone: 'cast', fx: { k: hostile ? (['spot', 'burst', 'foes'].includes(aim.at) ? 'blast' : 'cast') : 'bless', x: to.x, y: to.y, from: [u.x, u.y], r: aim.radius || 0, hue } });
   const boost = shapes.includes('heavy') ? '+3d8' : '', dmg = a.dmg && !p.keeps ? a.dmg + boost : '';
   if (aim.go) {
     jump(w, u, spot.x, spot.y);
@@ -1294,7 +1320,7 @@ function rested(w, who, long) {
     const more = Math.max(0, ...ours(w, true).map((x) => own(w, x).rest || 0));
     R.rest(ch, long || !!g.fullrest);
     if (!long && more) R.heal(ch, more);
-    if (long) for (const dice of g.brew) if (ch.items.filter((i) => /potion/i.test(i.name)).length < 6) potion(w, u, dice);
+    if (long) for (const dice of g.brew) if (ch.items.filter((i) => /potion/i.test(i.name)).reduce((s, i) => s + i.qty, 0) < 6) potion(w, u, dice);
     ch.resting = false;
     touchSheet(w, u);
   }
@@ -1416,8 +1442,8 @@ function useProp(w, u, p) {
   const fx = { k: 'spot', x: p.x, y: p.y };
   p.used = true;
   if (p.k === 'chest') {
-    pocket(w, u, p.loot || '5 silver');
-    say(w, u.name, `opens the chest: ${p.loot || '5 silver'}`, { tone: 'good', fx: { ...fx, k: 'loot' } });
+    const on = pocket(w, u, p.loot || '5 silver');
+    say(w, u.name, `opens the chest: ${p.loot || '5 silver'}${on ? ` They use the ${on} from now on.` : ''}`, { tone: 'good', fx: { ...fx, k: 'loot' } });
     if (own(w, u).loot) { const more = `${5 * own(w, u).loot * power(w).tier + D.die(20)} silver and a healing potion (2d4+2)`; pocket(w, u, more); say(w, u.name, `looks twice and finds ${more} more.`, { tone: 'good' }); }
   }
   else if (p.k === 'coins') { const n = D.die(20) + 10; ch.coins.silver += n; say(w, u.name, `picks up ${n} silver.`, { tone: 'good', fx: { ...fx, k: 'loot' } }); w.props = w.props.filter((x) => x !== p); }
@@ -1507,6 +1533,13 @@ const DEEDS = {
     if (!wrong && !free) spendAct(w, u);
     return wrong;
   },
+  scroll(w, u, i) {
+    const item = u.kind === 'hero' && w.sheets[u.charId].items.find((x) => x.id === i.id && x.kind === 'scroll'), a = item && ABILITIES.get(item.spell);
+    if (!a) return 'You cannot do that.';
+    const wrong = useAbility(w, u, a, w.units.find((x) => x.id === i.target), Number.isInteger(i.x) && Number.isInteger(i.y) ? { x: i.x, y: i.y } : null, item);
+    if (!wrong) spendAct(w, u);
+    return wrong;
+  },
   door(w, u, i) {
     const d = w.doors.find((x) => x.id === i.id);
     if (!d || d.hidden || u.kind !== 'hero') return 'There is no door there.';
@@ -1564,15 +1597,21 @@ const DEEDS = {
   drink(w, u, i) {
     const ch = w.sheets[u.charId];
     const item = ch?.items.find((x) => x.id === i.id);
-    const dice = item?.name.match(/potion.*?(\d+d\d+(?:\+\d+)?)/i)?.[1];
-    if (!dice) return 'You cannot drink that.';
+    const what = item?.kind === 'other' && drinking(item.name);
+    if (!what) return 'You cannot drink that.';
+    if (what.code && w.mode !== 'fight' && ['each', 'halve', 'quick', 'invis'].includes(what.code[0])) return 'Save that for a fight.';
     const b = w.units.find((x) => x.id === i.target && x.kind === 'hero' && far(x, u) <= 1) || u;
     if (item.qty > 1) item.qty -= 1; else ch.items = ch.items.filter((x) => x !== item);
     spendAct(w, u);
     touchSheet(w, u);
-    const r = D.roll(dice);
-    say(w, u.name, b === u ? 'drinks a potion.' : `gives ${b.name} a potion.`, { roll: { ...r, label: 'Potion' }, tone: 'dice' });
-    mend(w, b, r.total);
+    if (what.code) {
+      say(w, u.name, `${b === u ? 'drinks' : `gives ${b.name}`} a ${what.name.toLowerCase()}: ${what.text}.`, { tone: 'good', fx: { k: 'bless', x: b.x, y: b.y, from: [u.x, u.y], hue: 330 } });
+      help(w, u, b, null, what.code);
+      return '';
+    }
+    const r = D.roll(what.heal || what.mp);
+    say(w, u.name, `${b === u ? 'drinks' : `gives ${b.name}`} a ${what.name.toLowerCase()}.`, { roll: { ...r, label: 'Potion' }, tone: 'dice' });
+    if (what.heal) mend(w, b, r.total); else help(w, u, b, null, ['mp', r.total]);
     return '';
   },
   death(w, u) {
@@ -1619,6 +1658,39 @@ const ANYTIME = {
     return '';
   },
   say(w, u, i) { const text = str(i.text, 300).trim(); if (text) say(w, u?.name || 'Dungeon master', text, { tone: 'talk' }); return ''; },
+  // Gear goes on and off outside a fight. In a fight there is only time to switch weapons.
+  wear(w, u, i) {
+    const ch = w.sheets[u?.charId], item = ch?.items.find((x) => x.id === i.id);
+    if (!item || ['other', 'scroll'].includes(item.kind)) return 'That is not something to wear.';
+    if (w.mode === 'fight' && item.kind !== 'weapon') return 'There is no time for that in a fight.';
+    const wrong = G.wear(ch, item);
+    if (!wrong) { touchSheet(w, u); pack(w, u); }
+    return wrong;
+  },
+  buy(w, u, i) {
+    const ch = w.sheets[u?.charId], g = G.onSale(w).find((x) => x.id === i.id);
+    if (!ch) return 'Choose who is buying.';
+    if (!w.market || w.mode === 'fight') return 'There is no market here.';
+    if (!g) return 'That is sold already.';
+    if (ch.items.length >= 200) return 'Your bag is full.';
+    if (!R.pay(ch, G.buyPrice(g.item, ch))) return 'You do not have enough silver for that.';
+    if (g.one) w.sold = [...(w.sold || []), `${w.market.seed}:${g.id}`].slice(-100);
+    const item = gain(ch, g.item);
+    touchSheet(w, u);
+    say(w, u.name, `buys: ${g.item.name}.${item.equipped ? ' They use it from now on.' : ''}`, { tone: 'good' });
+    return '';
+  },
+  sell(w, u, i) {
+    const ch = w.sheets[u?.charId], item = ch?.items.find((x) => x.id === i.id);
+    if (!w.market || w.mode === 'fight') return 'There is no market here.';
+    if (!item) return 'That is gone already.';
+    const price = G.sellPrice(item);
+    if (item.qty > 1) item.qty -= 1; else ch.items = ch.items.filter((x) => x !== item);
+    R.earn(ch, price);
+    touchSheet(w, u);
+    say(w, u.name, `sells: ${item.name}, for ${price} silver.`, { tone: 'good' });
+    return '';
+  },
   color(w, u, i) { if (u) u.hue = num(i.hue, 0, 360, 200); return ''; },
   ping(w, u, i) { w.n += 1; w.log = [...w.log, { n: w.n, who: u?.name || 'Dungeon master', text: '', tone: 'move', roll: null, fx: { k: 'ping', x: num(i.x, -9999, 9999), y: num(i.y, -9999, 9999), hue: u?.hue ?? 45 } }].slice(-80); return ''; },
 };
@@ -1708,8 +1780,6 @@ export function foeStep(w) {
 
 // ---------- The dungeon master's own tools ----------
 
-export const POTION = 25;
-export const priceFor = (w, ch) => (gifts(ch).haggle ? Math.ceil(POTION / 2) : POTION);
 export const master = {
   hurt(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) hurt(w, u, num(n, 1, 9999, 1)); },
   mend(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) mend(w, u, num(n, 1, 9999, 1)); },
@@ -1719,7 +1789,7 @@ export const master = {
     if (!PROPS[k] || !grid(w).cells.has(at(x, y))) return 'Choose a square inside a room.';
     if (w.props.some((p) => p.x === x && p.y === y)) return 'Something is already there.';
     if (PROPS[k].b && unitAt(w, x, y)) return 'Somebody is standing there.';
-    w.props.push({ id: newId(), k, x, y, used: false, ...(k === 'chest' ? { loot: loot(power(w).tier) } : {}) });
+    w.props.push({ id: newId(), k, x, y, used: false, ...(k === 'chest' ? { loot: loot(power(w).tier, false, crew(w)) } : {}) });
     return '';
   },
   clear(w, x, y) { w.props = w.props.filter((p) => p.x !== x || p.y !== y); },
@@ -1739,17 +1809,7 @@ export const master = {
     const by = id ? w.sheets[some[0].charId].xp - was : n;
     if (by) say(w, '', `${id ? some[0].name : 'Everyone'} ${by > 0 ? 'gets' : 'loses'} ${Math.abs(by)} XP.`, { tone: by > 0 ? 'good' : '' });
   },
-  rest(w) { rested(w, ours(w, true), true); for (const u of ours(w, true)) pack(w, u); say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
-  // Bought in a town, in a game the app runs.
-  potion(w, id) {
-    const ch = w.sheets[w.units.find((x) => x.id === id)?.charId];
-    if (!ch) return '';
-    if (!R.pay(ch, priceFor(w, ch))) return 'That costs more than they have.';
-    ch.items.push(cleanItem({ id: newId(), name: 'Healing potion (2d4+2)', kind: 'other' }));
-    touchSheet(w, w.units.find((x) => x.id === id));
-    say(w, ch.name, 'buys a healing potion.', { tone: 'good' });
-    return '';
-  },
+  rest(w) { rested(w, ours(w, true), true); w.nights = (w.nights || 0) + 1; for (const u of ours(w, true)) pack(w, u); say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
   stop(w) { calm(w); say(w, '', 'The fight stops.', { tone: 'fight' }); },
   openDoor(w, d) { d.state = 'open'; for (const id of [d.from, d.to]) reveal(w, w.rooms.find((r) => r.id === id)); },
 };
@@ -1775,6 +1835,7 @@ const LIMIT = 99999;
 const spotOf = (o) => ({ x: num(o?.x, -LIMIT, LIMIT, 0), y: num(o?.y, -LIMIT, LIMIT, 0) });
 const some = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
 const idOr = (v) => (v ? safeId(v) : null);
+const cleanMarket = (m) => (m && typeof m === 'object' ? { seed: str(m.seed, 70), name: str(m.name, 60), size: num(m.size, 1, 3, 2), level: num(m.level, 1, 5, 1), sells: Object.keys(G.SHELVES).filter((k) => some(m.sells, 4).includes(k)) } : null);
 export function cleanWorld(raw) {
   if (!raw || !Array.isArray(raw.rooms) || !raw.rooms.length) return null;
   const place = Object.hasOwn(PLACES, raw.place) ? raw.place : 'crypt';
@@ -1803,6 +1864,7 @@ export function cleanWorld(raw) {
     sheets, mode: raw.mode === 'fight' ? 'fight' : 'explore', round: num(raw.round, 0, 9999), turn: idOr(raw.turn), order: some(raw.order, 90).map(safeId),
     log: some(raw.log, 80).map((l) => ({ n: num(l?.n, 0, Number.MAX_SAFE_INTEGER), who: str(l?.who, 60), text: str(l?.text, 1200), tone: str(l?.tone, 10).replace(/\W/g, ''), fx: fxOf(l?.fx), roll: l?.roll ? { label: str(l.roll.label, 80), total: num(l.roll.total, -999, 99999), natural: num(l.roll.natural, 0, 20), detail: str(l.roll.detail, 400), dice: some(l.roll.dice, 24).map((x) => ({ sides: num(x?.sides, 2, 1000, 20), value: num(x?.value, 1, 1000, 1), dropped: !!x?.dropped })) } : null })),
     n: num(raw.n, 0, Number.MAX_SAFE_INTEGER), ask: raw.ask ? { door: safeId(raw.ask.door), by: str(raw.ask.by, 60) } : null, scene: raw.scene ? { name: str(raw.scene.name, 80), text: str(raw.scene.text, 3000) } : null,
+    nights: num(raw.nights, 0, 99999), sold: some(raw.sold, 100).map((x) => str(x, 90)), market: cleanMarket(raw.market),
     atlas: raw.atlas ? cleanAtlas(raw.atlas) : null, away: some(raw.away, 40).map((x) => str(x, 80)),
     auto: { rooms: !!raw.auto?.rooms, foes: raw.auto?.foes !== false, votes: raw.auto?.votes !== false }, grid: raw.grid !== false, dark: raw.dark !== false, code: /^[A-Z0-9]{6}$/.test(raw.code) ? raw.code : '', started: num(raw.started, 0, Number.MAX_SAFE_INTEGER),
   };

@@ -1,6 +1,7 @@
 // Things a dungeon master can roll up in one tap when the players go somewhere
 // nobody planned for. {braces} pull a random entry from another list.
 import { die } from './dice.js';
+import { treasure, phrase } from './goods.js';
 
 export const pick = (list) => list[die(list.length) - 1];
 const rows = (text) => text.trim().split('\n').map((s) => s.trim());
@@ -110,11 +111,12 @@ export function trap(tier = 1) {
   const [name, text, save, type] = pick(TRAPS);
   return { name, text: `${text}. Spot it with a ${11 + tier}. Resist with ${save}, ${11 + tier} or more. ${DICE[tier - 1]} ${type}.` };
 }
-export function loot(tier = 1, rich = false) {
+// Now and then there is gear, picked for somebody in the party if it is known who they are.
+export function loot(tier = 1, rich = false, party = []) {
   const found = [`${coins(tier) * (rich ? 3 : 1)} silver`, fill('{gem}')];
-  if (die(3) === 1 || rich) found.push(pick(['a healing potion (2d4+2)', 'a healing potion (4d4+4)', 'a scroll with one spell on it', 'a good weapon', 'fine clothes', 'a well made shield']));
+  if (die(10) <= (rich ? 7 : 3)) found.push(phrase(treasure(tier, party)));
+  else if (die(3) === 1 || rich) found.push(pick(['a healing potion (2d4+2)', `a healing potion (${tier > 2 ? '4d4+4' : '2d4+2'})`, `a magic potion (${tier > 2 ? '2d4+2' : '1d4+1'})`, 'a potion of speed', 'a potion of luck', 'fine clothes']));
   if (die(3) === 1) found.push(fill('{odd}'));
-  if (rich || die(12) === 1) found.push(pick(ITEMS).split(' | ')[0]);
   return `${cap(found.slice(0, -1).join(', '))} and ${found.at(-1)}.`;
 }
 

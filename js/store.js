@@ -2,6 +2,7 @@
 // own slot, so two people sharing a browser never mix characters.
 import { ABILITIES, OLD_COSTS, MASTERY_NEEDS } from './traits.js';
 import { CONDITIONS, ARMOR, DICE, clamp, tidy } from './rules.js';
+import { CHARMS, RUNES } from './gear.js';
 
 const GUEST = 'classless.guest';
 const LEGACY = 'tabletopTraitState';
@@ -12,11 +13,14 @@ export const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 export const safeId = (v) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId());
 
 export function cleanItem(i) {
-  const kind = ['weapon', 'armor', 'shield', 'other'].includes(i?.kind) ? i.kind : 'other';
+  let kind = ['weapon', 'armor', 'shield', 'charm', 'scroll', 'other'].includes(i?.kind) ? i.kind : 'other';
+  if ((kind === 'charm' && !Object.hasOwn(CHARMS, i.magic)) || (kind === 'scroll' && !ABILITIES.has(i.spell))) kind = 'other';
+  const magic = (kind === 'charm' || (kind === 'weapon' && Object.hasOwn(RUNES, i.magic || ''))) && { magic: i.magic };
   return {
     id: safeId(i?.id), name: str(i?.name, 60) || 'Item', kind, qty: num(i?.qty, 1, 9999, 1), bonus: num(i?.bonus, -5, 10, 0),
     die: DICE.includes(i?.die) ? i.die : 'd4', style: i?.style === 'ranged' ? 'ranged' : 'melee',
-    armor: Object.hasOwn(ARMOR, i?.armor) ? i.armor : 'light', equipped: kind !== 'other' && !!i?.equipped,
+    armor: Object.hasOwn(ARMOR, i?.armor) ? i.armor : 'light', equipped: !['other', 'scroll'].includes(kind) && !!i?.equipped,
+    ...magic, ...(kind === 'scroll' ? { spell: i.spell } : {}),
   };
 }
 

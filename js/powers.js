@@ -13,6 +13,7 @@
 // sheet: it only changes numbers on the character sheet.
 // dm: the app cannot play this one, so it needs a dungeon master.
 import { ABILITIES } from './traits.js';
+import { wornOn } from './gear.js';
 
 const SOURCE = `
 # str.might
@@ -1107,12 +1108,13 @@ export const usable = (a) => !!powerOf(a).aim;
 const LISTS = ['hit', 'first', 'sneak', 'shot', 'charge', 'payback', 'killheal', 'killnext', 'thorns', 'endheal', 'critheal', 'misshurt', 'focus', 'prey', 'brew'], SETS = ['immune', 'res', 'proof', 'saveadv', 'auraimmune', 'tongue'];
 const known = new WeakMap();
 export function gifts(ch) {
-  const was = known.get(ch.owned);
-  if (was?.size === ch.owned.length) return was.found;
+  // Magic things that are worn count like abilities that are always on.
+  const extra = wornOn(ch), was = known.get(ch.owned), sign = `${ch.owned.length}${extra.length ? JSON.stringify(extra) : ''}`;
+  if (was?.sign === sign) return was.found;
   const g = { pets: [], petup: [], swing: { melee: 0, ranged: 0 }, aurahit: [] };
   for (const k of LISTS) g[k] = [];
   for (const k of SETS) g[k] = new Set();
-  for (const id of ch.owned) for (const [k, ...v] of POWERS.get(id)?.on || []) {
+  for (const [k, ...v] of [...ch.owned.flatMap((id) => POWERS.get(id)?.on || []), ...extra]) {
     if (LISTS.includes(k)) g[k].push(v[0]);
     else if (SETS.includes(k)) for (const x of v[0].split(',')) g[k].add(x);
     else if (k === 'swing') g.swing[v[0]] = 1;
@@ -1123,7 +1125,7 @@ export function gifts(ch) {
   }
   // A better sneak attack takes the place of the first one.
   g.sneak = g.sneak.sort((a, b) => +b[0] - +a[0]).slice(0, 1);
-  known.set(ch.owned, { size: ch.owned.length, found: g });
+  known.set(ch.owned, { sign, found: g });
   return g;
 }
 // "Wolf,icon,hue,how many,dice,health,far". A pet that is always there leaves out how many.

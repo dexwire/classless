@@ -2,6 +2,7 @@
 // dungeon master can make. Nothing here draws or touches the page.
 import { newId, num, str } from './store.js';
 import { PLACES } from './places.js';
+import { seeded } from './dice.js';
 
 export const LAND = {
   '~': ['Sea', 230], '.': ['Grass', 140], f: ['Forest', 150], h: ['Hills', 110], m: ['Mountains', 300], a: ['Farmland', 95], d: ['Desert', 75], s: ['Swamp', 125], n: ['Snow', 215], l: ['Ash and fire', 35], j: ['Jungle', 155], v: ['Savanna', 80], r: ['Red rocks', 40],
@@ -48,7 +49,7 @@ export const SAFE = ['city', 'town', 'village', 'port', 'inn'];
 
 // ---------- Making a world ----------
 
-export function dice(seed) { let h = seed >>> 0; return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export { seeded as dice };
 export function noise(r) {
   const n = 32, grid = Array.from({ length: n * n }, r), soft = (t) => t * t * (3 - 2 * t);
   const at = (x, y) => grid[(((y % n) + n) % n) * n + (((x % n) + n) % n)];
@@ -58,7 +59,7 @@ export function noise(r) {
 const near8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], near4 = near8.slice(0, 4);
 
 export function makeAtlas({ kind = 'continent', size = 'medium', style = 'ink', seed = Math.floor(Math.random() * 1e9), name = '' } = {}) {
-  const r = dice(seed), [, w, h] = WIDTHS[size] || WIDTHS.medium;
+  const r = seeded(seed), [, w, h] = WIDTHS[size] || WIDTHS.medium;
   const high = noise(r), wet = noise(r), warm = noise(r), side = r() < 0.5 ? 1 : -1, scale = 7 / Math.sqrt(w / 36);
   const height = [], land = [];
   for (let y = 0; y < h; y++) {
@@ -244,6 +245,19 @@ export function walkTo(m, s, home = null) {
   if (home) home.town.party = { x: s.x, y: s.y };
 }
 export const isAt = (m, s, home = null) => (home ? m.inTown === home.id && home.town.party?.x === s.x && home.town.party.y === s.y : m.party?.x === s.x && m.party.y === s.y);
+
+// What each kind of building sells.
+export const SELLS = { market: ['weapon', 'armor', 'potion', 'magic'], shop: ['weapon', 'armor', 'potion', 'magic'], store: ['weapon', 'armor', 'potion'], smith: ['weapon', 'armor'], potions: ['potion', 'magic'], temple: ['potion'], library: ['magic'], guild: ['weapon', 'magic'] };
+const SIZE = { inn: 1, village: 1, town: 2, port: 2, city: 3 };
+// The market where the party is, or nothing. A town with streets sells what its buildings sell.
+export function marketOf(m) {
+  if (!m?.party) return null;
+  const home = townOf(m, m.inTown), s = home || m.sites.find((x) => SIZE[x.k] && x.x === m.party.x && x.y === m.party.y);
+  if (!s || !SIZE[s.k]) return null;
+  const kinds = home ? home.town.sites.filter((x) => !x.hidden).flatMap((x) => SELLS[x.k] || []) : s.k === 'inn' ? ['potion'] : SELLS.market;
+  const sells = SELLS.market.filter((k) => kinds.includes(k));
+  return sells.length ? { site: s, name: s.name || KINDS[s.k], size: SIZE[s.k], sells, day: everywhere(m).filter((x) => x.s.done).length } : null;
+}
 
 // What the players are shown: no secrets, no notes, no links. Of the towns, only the one they are in.
 export function forTable(m, openGame) {

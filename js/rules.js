@@ -1,6 +1,7 @@
 // Character rules. Everything here is a plain function of the character, so the
 // sheet never stores a number it could work out.
 import { DISCIPLINES, ABILITIES, MASTERY_NEEDS, SPELLS } from './traits.js';
+import { worn as magic, rune } from './gear.js';
 
 export const SAVES = [['Str', 'str'], ['Dex', 'dex'], ['Con', 'con'], ['Int', 'int'], ['Wis', 'wis'], ['Cha', 'cha']];
 
@@ -52,7 +53,7 @@ export function derive(ch) {
   const spent = owned.reduce((sum, a) => sum + a.cost, 0);
   const prof = RANKS.findLast(([xp]) => spent >= xp)[1];
   const nextRank = RANKS.find(([xp]) => spent < xp) || null;
-  const bonus = (k) => owned.reduce((sum, a) => sum + (a.bonus[k] || 0), 0);
+  const bonus = (k) => owned.reduce((sum, a) => sum + (a.bonus[k] || 0), 0) + magic(ch, k);
   const has = (list, name) => owned.some((a) => a[list].includes(name));
   const conditions = ch.conditions.map((c) => CONDITIONS[c]);
   const under = (flag) => conditions.some((c) => c[flag]);
@@ -90,7 +91,7 @@ export function derive(ch) {
     const known = DICE.indexOf(item.die) <= DICE.indexOf(trainedDie[item.style]);
     const mod = attackMods[item.style];
     attacks.push({
-      name: item.name, dice: `1${item.die}`, mod: mod + item.bonus, hit: mod + item.bonus + (known ? prof : 0),
+      name: item.name, dice: `1${item.die}${rune(item) ? `+${rune(item)[1]}` : ''}`, mod: mod + item.bonus, hit: mod + item.bonus + (known ? prof : 0),
       mode: Math.sign(attackMode - (known ? 0 : 1)), untrained: !known, style: item.style,
     });
   }
@@ -99,7 +100,8 @@ export function derive(ch) {
   return {
     owned, counts, scores, mods, spent, prof, nextRank, skills, saves, attacks, attackMods, attackMode, ac, untrained, checkMode,
     maxHp: 20 + counts.con * 3 + bonus('hp'),
-    maxMp: counts.mag * 3,
+    maxMp: counts.mag * 3 + (counts.mag ? magic(ch, 'mp') : 0),
+    trainedDie, trains: (what) => has('train', what),
     speed: under('speed0') ? 0 : 30 + bonus('speed'),
     init: mods.dex + bonus('init'),
     passive: 10 + skills.find((s) => s.name === 'Perception').mod,
@@ -212,6 +214,10 @@ export function pay(ch, silver) {
   ch.coins.gold = Math.floor(left / 100); left %= 100;
   ch.coins.silver = Math.floor(left / 10); ch.coins.copper = left % 10;
   return true;
+}
+export function earn(ch, silver) {
+  const all = Math.round(silver * 10) + ch.coins.copper;
+  ch.coins.silver = Math.min(9999999, ch.coins.silver + Math.floor(all / 10)); ch.coins.copper = all % 10;
 }
 export function rest(ch, long) {
   const d = derive(ch);

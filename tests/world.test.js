@@ -106,7 +106,8 @@ test('a dungeon the app runs always has an end, and the way out leads to the map
     const w = W.newWorld({ place: W.placeNames[run % 14] });
     W.addHero(w, hero('ann'));
     w.auto.rooms = true;
-    for (let i = 0; i < 300 && !w.done; i++) {
+    let stops = 0;
+    for (let i = 0; i < 300 && !w.done && stops < 9; i++) {
       // Every enemy falls, so only the way through the dungeon is tried here.
       if (w.mode === 'fight') { W.master.hurt(w, w.units.find((u) => u.kind === 'foe' && !u.out && W.shown(w, u)).id, 9999); continue; }
       const u = w.units.find((x) => x.kind === 'hero');
@@ -116,6 +117,7 @@ test('a dungeon the app runs always has an end, and the way out leads to the map
       assert.ok(p, 'a way on');
       const c = [...W.reach(w, u).values()].find((s) => !s.taken && W.far(s, p) <= 1);
       W.act(w, null, { do: 'move', unit: u.id, x: c.x, y: c.y });
+      if (W.far(u, p) > 1) { stops += 1; assert.ok(w.rooms.some((r) => r.trap?.found || r.trap?.done), 'only a trap stops them on the way'); continue; }
       assert.equal(W.act(w, null, { do: 'use', unit: u.id, id: p.id }), '');
     }
     assert.ok(w.done && w.won === 1, `${w.place} ends`);
