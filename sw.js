@@ -1,6 +1,6 @@
 // Offline support. Always tries the network first so updates show up at once,
 // and falls back to the last copy when there is no connection.
-const CACHE = 'classless-v4';
+const CACHE = 'classless-v5';
 const FILES = [
   './', 'css/app.css', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/traits.js', 'js/rules.js', 'js/dice.js', 'js/sigil.js', 'js/icons.js', 'js/tree.js', 'js/store.js', 'js/cloud.js', 'js/config.js', 'vendor/cloud.js',

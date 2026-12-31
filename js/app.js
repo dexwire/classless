@@ -1,4 +1,4 @@
-import { DISCIPLINES, ABILITIES } from './traits.js';
+import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
 import { ROOT, NODES, trailTo } from './tree.js';
 import * as R from './rules.js';
 import * as D from './dice.js';
@@ -130,7 +130,7 @@ function topbar() {
 }
 
 // The sigil on the welcome page: a build that has wandered widely.
-const HERO = ROOT.paths.flatMap((p, i) => p.abilities.slice(0, [7, 2, 4, 7, 1, 5, 3][i % 7]).map((a) => a.id));
+const HERO = ROOT.paths.flatMap((p, i) => p.abilities.slice(0, [14, 3, 8, 14, 1, 11, 5][i % 7]).map((a) => a.id));
 
 function home() {
   const list = [...store.characters].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -293,7 +293,7 @@ function traits(ch, d) {
       ${d.nextRank ? `<p class="muted">Spend ${d.nextRank[0] - d.spent} more XP and your skill bonus rises to +${d.nextRank[1]}.</p>` : ''}</div>
     <div class="panel"><label class="search">Know what you want?<input type="search" data-input="query" data-keep="query" value="${esc(ui.query)}" placeholder="Search, like “heal”" autocomplete="off" /></label>
       <div class="chips ideas">${IDEAS.map((w) => `<button class="chip" data-do="idea:${w}" aria-pressed="${ui.query === w}">${w}</button>`).join('')}</div></div>
-    ${started.length ? `<div class="panel"><h2>Keep growing</h2><div class="chips">${started.map((p) => `<button class="chip begun" style="--hue:${p.disc.hue}" data-do="go:${p.id}">${icon(p.id)}${p.name} <small>${p.abilities.filter((a) => ch.owned.includes(a.id)).length}/7</small></button>`).join('')}</div></div>` : ''}
+    ${started.length ? `<div class="panel"><h2>Keep growing</h2><div class="chips">${started.map((p) => `<button class="chip begun" style="--hue:${p.disc.hue}" data-do="go:${p.id}">${icon(p.id)}${p.name} <small>${p.abilities.filter((a) => ch.owned.includes(a.id)).length}/${p.abilities.length}</small></button>`).join('')}</div></div>` : ''}
   </section>`;
 }
 
@@ -316,6 +316,10 @@ function limbs(from, hues, chosen = -1) {
   return `<svg class="limbs" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">${order.map((i) => `<path class="${i === chosen ? 'on' : ''}" style="--hue:${hues[i]}" d="M${start} 0C${start} 24 ${x[i]} 14 ${x[i]} 40"/>`).join('')}</svg>`;
 }
 
+// New choices spring out once, not on every redraw.
+let shape = '';
+const sprouting = (now) => { const grew = now !== shape; shape = now; return grew ? ' sprouting' : ''; };
+
 const PROMPTS = { start: 'When there is trouble, what do you rely on?', body: 'What is your body good at?', wits: 'What is your mind good at?', power: 'What do you use?' };
 
 // One button opens three choices, and each of those opens three more, until a
@@ -333,7 +337,7 @@ function tree(ch) {
     const parent = node;
     html += `${limbs(from, node.children.map((c) => c.hue), chosen)}
       ${latest ? `<h2 class="prompt" id="newest">${PROMPTS[parent.id] || `${parent.name}: which one?`}</h2>` : ''}
-      <div class="three${latest ? ' latest' : ''}" role="group" aria-label="${parent.name}">${node.children.map((c, i) => {
+      <div class="three${latest ? ` latest${sprouting(parent.id)}` : ''}" role="group" aria-label="${parent.name}">${node.children.map((c, i) => {
         const n = learned(c);
         return `<button class="choice" style="--hue:${c.hue};--i:${i}" data-do="choose:${depth}:${c.id}" aria-pressed="${i === chosen}">${icon(c.id)}<strong>${c.name}</strong>${latest ? `<small>${c.hint}</small>` : ''}${n ? `<b class="count" aria-label="${n} learned">${n}</b>` : ''}</button>`;
       }).join('')}</div>`;
@@ -346,24 +350,34 @@ function tree(ch) {
 
 function pathTree(ch, p, from) {
   const has = (a) => ch.owned.includes(a.id);
-  const [root] = p.abilities;
-  const picked = p.abilities.find((a) => a.id === ui.pick) || p.abilities.find((a) => R.canLearn(ch, a)) || root;
-  const node = (a, i = 1) => {
+  const root = p.abilities[0];
+  const mastery = p.abilities.at(-1);
+  const picked = p.abilities.find((a) => a.id === ui.pick) || p.abilities.find((a) => R.canLearn(ch, a) && a.cost <= ch.xp) || p.abilities.find((a) => R.canLearn(ch, a)) || root;
+  const hue = p.disc.hue;
+  const firsts = p.branches.map((b) => p.abilities[b.first]);
+  const open = p.branches.findIndex((b) => [b.first, ...b.rest].includes(picked.step));
+  const svg = (paths, cls = '') => `<svg class="limbs${cls}" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+  const curve = (x, to, on, back = false) => `<path class="${on ? 'on' : ''}" style="--hue:${hue}" d="${back ? `M${to} 0C${to} 24 ${x} 14 ${x} 40` : `M${x} 0C${x} 24 ${to} 14 ${to} 40`}"/>`;
+  const spots = [50, 150, 250];
+  // Draws unlearned limbs first, so learned ones sit on top where they meet.
+  const fan = (x, list, back) => svg(list.map((a, i) => [has(a), curve(x, spots[i], has(a), back)]).sort((a, b) => a[0] - b[0]).map((l) => l[1]).join(''));
+  const node = (a, i = 1, extra = '') => {
     const state = has(a) ? 'owned' : R.canLearn(ch, a) ? 'ready' : 'locked';
     const word = state === 'owned' ? 'Learned' : `${a.cost} XP`;
-    return `<button class="node ${state}${ch.goal === a.id ? ' is-goal' : ''}" style="--i:${i}" id="n-${a.id}" data-do="pick:${a.id}" aria-pressed="${a === picked}">${icon(state === 'locked' ? 'k.lock' : `k.${kind(a)}`)}<strong>${a.name}</strong><small>${word}</small></button>`;
+    return `<button class="node ${state}${ch.goal === a.id ? ' is-goal' : ''}" style="--i:${i}" id="n-${a.id}" data-do="pick:${a.id}" aria-pressed="${a === picked}">${icon(state === 'locked' ? 'k.lock' : `k.${kind(a)}`)}<strong>${a.name}</strong><small>${word}</small>${extra}</button>`;
   };
-  const hue = p.disc.hue;
-  const stem = `<svg class="limbs" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path class="on" style="--hue:${hue}" d="M${[50, 150, 250][from]} 0C${[50, 150, 250][from]} 24 150 14 150 40"/></svg>`;
-  const firsts = p.branches.map((b) => p.abilities[b.steps[0]]);
-  const seconds = p.branches.map((b) => p.abilities[b.steps[1]]);
-  const down = `<svg class="limbs short" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">${firsts.map((a, i) => `<path class="${has(a) ? 'on' : ''}" style="--hue:${hue}" d="M${50 + i * 100} 0V40"/>`).join('')}</svg>`;
-  return `${stem}<div class="path" style="--hue:${hue}">
+  const pips = (b) => `<span class="pips3" aria-label="${b.rest.filter((n) => has(p.abilities[n])).length} of 3 further abilities learned">${b.rest.map((n) => `<i class="${has(p.abilities[n]) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const rest = open < 0 ? null : p.branches[open].rest.map((n) => p.abilities[n]);
+  const count = R.known(ch, p);
+  const state = has(mastery) ? 'owned' : R.canLearn(ch, mastery) ? 'ready' : 'locked';
+  return `${svg(`<path class="on" style="--hue:${hue}" d="M${spots[from]} 0C${spots[from]} 24 150 14 150 40"/>`)}<div class="path" style="--hue:${hue}">
     <div class="one" id="newest">${node(root)}</div>
-    ${limbs(1, [hue, hue, hue]).replace(/<path class=""/g, () => `<path class="${has(root) ? 'on' : ''}"`)}
-    <div class="three labels">${p.branches.map((b) => `<span>${b.label}</span>`).join('')}</div>
-    <div class="three">${firsts.map(node).join('')}</div>${down}<div class="three">${seconds.map(node).join('')}</div>
+    ${fan(150, firsts)}
+    <div class="three labels">${p.branches.map((b, i) => `<span${i === open ? ' class="open"' : ''}>${b.label}</span>`).join('')}</div>
+    <div class="three">${firsts.map((a, i) => node(a, i, pips(p.branches[i]))).join('')}</div>
+    ${rest ? `${fan(spots[open], rest)}<div class="three twigs${sprouting(`${p.id}${open}`)}">${rest.map((a, i) => node(a, i)).join('')}</div>` : '<p class="center muted hint">Tap one of the three to see what it opens.</p>'}
     ${detail(ch, picked)}
+    <button class="mastery ${state}${ch.goal === mastery.id ? ' is-goal' : ''}" id="n-${mastery.id}" data-do="pick:${mastery.id}" aria-pressed="${mastery === picked}">${icon('k.mastery')}<span><strong>${mastery.name}</strong><small>${state === 'owned' ? `You have mastered ${p.name}` : state === 'ready' ? `Mastery of ${p.name}, ${mastery.cost} XP` : `Mastery of ${p.name}. Opens at ${MASTERY_NEEDS} abilities, you have ${count}`}</small></span></button>
   </div>`;
 }
 
@@ -376,7 +390,7 @@ function detail(ch, a) {
   else {
     const steps = R.route(ch, a);
     const total = steps.reduce((sum, x) => sum + x.cost, 0);
-    const why = ready ? `You need ${a.cost - ch.xp} more XP.` : `Learn ${steps.slice(0, -1).map((x) => x.name).join(' and ')} first. ${total} XP for everything.`;
+    const why = a.mastery && !ready ? `Learn any ${MASTERY_NEEDS - R.known(ch, a.path)} more abilities in ${a.path.name} first. About ${total} XP in all.` : ready ? `You need ${a.cost - ch.xp} more XP.` : `Learn ${steps.slice(0, -1).map((x) => x.name).join(' and ')} first. ${total} XP for everything.`;
     action = `<p>${why}</p>${ch.goal === a.id ? '<p class="learned">This is your goal.</p>' : `<button data-do="goal:${a.id}">Make this my goal</button>`}`;
   }
   const first = a.step === 0 && a.path.skill ? [`Trains ${a.path.skill}`] : [];
@@ -539,7 +553,7 @@ const reveal = (id, block) => document.getElementById(id)?.scrollIntoView({ bloc
 function showNode(a) {
   Object.assign(ui, { query: '', trail: trailTo(a.path.id), pick: a.id });
   render();
-  reveal(`n-${a.id}`, 'center');
+  reveal(a.mastery ? `n-${a.path.abilities[0].id}` : `n-${a.id}`, 'center');
 }
 
 // ---------- Actions ----------
@@ -557,7 +571,10 @@ const change = {
   learn(ch, id) {
     const a = ABILITIES.get(id);
     if (!R.learn(ch, a)) return;
-    ui.pick = null; // the tree moves on to the next step
+    ui.pick = a.id;
+    // Move on to what this ability just opened.
+    const next = a.path.abilities.find((b) => b.needs === a && R.canLearn(ch, b));
+    if (next && a.step) ui.pick = next.id;
     record({ label: `Learned ${a.name}`, note: isAction(a) || a.melee || a.ranged || a.unarmed ? `Find it on the Play page. ${ch.xp} XP left.` : `It is always on. ${ch.xp} XP left.`, follow: [{ text: 'Undo', run: () => { if (R.refund(ch, a)) { touch(ch); ui.last = null; renderResult(); render(); } } }] });
   },
   refund(ch, id) {

@@ -7,7 +7,7 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Rolls** work like D&D: d20 plus a modifier against a target number, with advantage, disadvantage and critical hits.
 - **Scores** start at 10. Each trait learned raises its score by 1, up to 20.
 - **Every choice opens three more.** Pick Body, Mind or Power, then keep choosing until you reach a path.
-- **Paths** open with one ability, then split into three branches. You can learn them all. The first step costs 1 XP, the second 2 and the third 3.
+- **Paths** open with one ability, then split into three branches, and each branch splits into three again. The first step costs 1 XP, the second 2 and the third 3. Knowing any 6 opens the path's mastery for 5 XP. You can learn them all.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
 - **Trading back** a trait is only possible while resting.
 
