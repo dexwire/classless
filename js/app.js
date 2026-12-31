@@ -12,7 +12,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const TABS = [['play', 'Play'], ['traits', 'Grow'], ['gear', 'Gear'], ['story', 'Story']];
+const TABS = [['play', 'Abilities', 'k.hurt'], ['rolls', 'Rolls', 'k.roll'], ['traits', 'Grow', 'start'], ['gear', 'Gear', 'cra'], ['story', 'Story', 'int']];
 const START_XP = 3;
 const IDEAS = ['heal', 'fire', 'shield', 'hide', 'summon', 'beast', 'smite', 'song', 'trap', 'poison'];
 const COMMON_ITEMS = [
@@ -23,7 +23,7 @@ const COMMON_ITEMS = [
   ['Rope, 50 ft', {}], ['Torch', { qty: 5 }], ['Rations', { qty: 5 }], ['Bedroll', {}], ['Healing potion (2d4+2)', {}],
 ];
 
-const ui = { page: 'home', id: null, tab: 'play', trail: null, pick: null, query: '', open: new Set(), creating: false, tray: false, pool: '', mode: 0, last: null, itemKind: 'weapon' };
+const ui = { page: 'home', id: null, tab: 'play', trail: null, pick: null, query: '', open: new Set(), creating: false, sheet: null, group: '', tray: false, pool: '', mode: 0, last: null, itemKind: 'weapon' };
 let log = [];
 try { log = JSON.parse(localStorage.getItem('classless.log')) || []; } catch { /* a damaged log is not worth keeping */ }
 
@@ -137,7 +137,7 @@ function home() {
   const cards = list.map((ch) => {
     const d = R.derive(ch);
     const top = DISCIPLINES.filter((x) => d.counts[x.key]).sort((a, b) => d.counts[b.key] - d.counts[a.key]).slice(0, 3);
-    return `<li><a class="person" href="#/c/${ch.id}/play" style="--hue:${top[0]?.hue ?? 320}">
+    return `<li><a class="person" href="#/c/${ch.id}/play" style="--hue:${top[0]?.hue ?? 130}">
       ${sigil(ch)}
       <span class="person-text">
         <strong class="person-name">${esc(ch.name)}</strong>
@@ -176,64 +176,139 @@ function character(ch) {
   const lead = DISCIPLINES.filter((x) => d.counts[x.key]).sort((a, b) => d.counts[b.key] - d.counts[a.key])[0];
   const pct = (n, max) => (max ? Math.round((n / max) * 100) : 0);
   return `${topbar()}<div class="character">
-    <header class="who" style="--hue:${lead?.hue ?? 320}">
+    <header class="who" style="--hue:${lead?.hue ?? 130}">
       ${sigil(ch, ui.tab === 'traits' && ui.trail?.length ? NODES.get(ui.trail.at(-1)).paths : null)}
       <div class="who-text">
         <h1>${esc(ch.name)}</h1>
         <p>${esc([ch.ancestry, ch.origin].filter(Boolean).join(', '))}</p>
         <div class="bars">
-          <div class="bar hp" style="--fill:${pct(ch.hp, d.maxHp)}%"><span>Health</span><b>${ch.hp}<small>/${d.maxHp}${ch.temp ? ` +${ch.temp}` : ''}</small></b></div>
-          <div class="bar mp" style="--fill:${pct(ch.mp, d.maxMp)}%"><span>Magic</span><b>${ch.mp}<small>/${d.maxMp}</small></b></div>
+          <button class="bar hp" data-do="health" aria-label="Health ${ch.hp} of ${d.maxHp}. Change health or rest" style="--fill:${pct(ch.hp, d.maxHp)}%"><span>Health</span><b>${ch.hp}<small>/${d.maxHp}${ch.temp ? ` +${ch.temp}` : ''}</small></b></button>
+          <button class="bar mp" data-do="health" aria-label="Magic ${ch.mp} of ${d.maxMp}. Change magic or rest" style="--fill:${pct(ch.mp, d.maxMp)}%"><span>Magic</span><b>${ch.mp}<small>/${d.maxMp}</small></b></button>
           <a class="bar xp${ch.xp ? ' some' : ''}" href="#/c/${ch.id}/traits"><span>XP</span><b>${ch.xp}</b></a>
         </div>
       </div>
     </header>
     <nav class="tabs" aria-label="Character pages">
-      ${TABS.map(([key, name]) => `<a href="#/c/${ch.id}/${key}"${key === ui.tab ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
-      <button class="dice-toggle" data-do="tray" aria-expanded="${ui.tray}">${d20icon}Dice</button>
+      ${TABS.map(([key, name, pic]) => `<a href="#/c/${ch.id}/${key}"${key === ui.tab ? ' aria-current="page"' : ''}>${icon(pic)}<span>${name}</span></a>`).join('')}
+      <button class="dice-toggle" data-do="tray" aria-expanded="${ui.tray}">${d20icon}<span>Dice</span></button>
     </nav>
     ${ch.resting ? `<div class="resting"><p><b>Resting.</b> You can trade abilities back for XP until you set off.</p><button data-do="wake">Set off</button></div>` : ''}
-    <main class="tab-${ui.tab}">${{ play, traits, gear, story }[ui.tab](ch, d)}</main>
+    <main class="tab-${ui.tab}">${{ play, rolls, traits, gear, story }[ui.tab](ch, d)}</main>
   </div>`;
 }
 
 const d20icon = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.8 21 7v10l-9 5.2L3 17V7zM12 6.6 7.2 15h9.6zM12 1.8v4.8M3 7l9-.4L21 7M3 7l4.2 8L3 17M21 7l-4.2 8 4.2 2M7.2 15l4.8 7.2 4.8-7.2"/></svg>';
 
+const modeMark = (m) => (m ? `<i class="${m > 0 ? 'adv' : 'dis'}">${m > 0 ? 'best of 2' : 'worst of 2'}</i>` : '');
+
+// Everything a character can do, as tiles that open a card. Weapons sit beside
+// learned abilities because at the table they are the same thing: an option.
+const GROUPS = [['fight', 'Fight', ['hurt', 'control']], ['help', 'Heal and protect', ['heal', 'guard']], ['do', 'Everything else', ['use']], ['always', 'Always on', []]];
+const groupOf = (a) => (isAction(a) ? GROUPS.find((g) => g[2].includes(kind(a)))?.[0] || 'do' : 'always');
+
 function play(ch, d) {
+  const tiles = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
+  d.attacks.forEach((a, i) => tiles.fight.push(`<li><button class="tile" style="--hue:190" data-do="open:attack:${i}">${icon(a.style === 'unarmed' ? 'wpn.unarmed' : a.style === 'ranged' ? 'wpn.ranged' : 'wpn.melee')}<strong>${esc(a.name)}</strong><small>${a.dice} damage</small></button></li>`));
+  for (const a of d.owned) {
+    const g = groupOf(a);
+    const ready = g === 'always' || R.canUse(ch, a);
+    const note = g === 'always' ? '' : ready ? abilityCost(ch, a) || 'Any time' : ch.mp < (a.mp || 0) ? `Needs ${a.mp} MP` : 'Rest to reuse';
+    tiles[g].push(`<li><button class="tile${ready ? '' : ' spent'}" style="--hue:${a.path.hue}" data-do="open:ability:${a.id}">${icon(a.path.id)}<strong>${a.name}</strong>${note ? `<small>${note}</small>` : ''}</button></li>`);
+  }
+  const shown = GROUPS.filter(([key]) => tiles[key].length);
+  const filter = d.owned.length > 9 && shown.length > 1;
+  const only = filter && shown.some(([key]) => key === ui.group) ? ui.group : '';
+  const more = `<li><a class="tile more" href="#/c/${ch.id}/traits">${icon('start')}<strong>${d.owned.length ? 'Learn more' : 'Learn your first ability'}</strong><small>${ch.xp} XP to spend</small></a></li>`;
+  return `${ch.hp === 0 ? `<section class="panel">${dying(ch)}</section>` : ''}
+  ${filter ? `<div class="chips" role="group" aria-label="Show">${[['', 'All'], ...shown].map(([key, name]) => `<button class="chip" data-do="group:${key}" aria-pressed="${only === key}">${name}</button>`).join('')}</div>` : ''}
+  ${shown.filter(([key]) => !only || key === only).map(([key, name], i) => `<section class="group"><h2>${name}</h2><ul class="tiles">${tiles[key].join('')}${!i && !only ? more : ''}</ul></section>`).join('')}`;
+}
+
+function dying(ch) {
+  const pips = (n, tone) => [0, 1, 2].map((i) => `<span class="pip ${i < n ? tone : ''}"></span>`).join('');
+  return `<div class="death">
+      <p>${ch.death.fail >= 3 ? `<b>${esc(ch.name)} has died.</b> Healing will bring them back if your table allows it.` : ch.death.pass >= 3 ? '<b>Stable.</b> Unconscious, but no longer dying.' : '<b>Dying.</b> Roll a death save each turn. 10 or more is a success.'}</p>
+      <p class="pips" aria-label="${plural(ch.death.pass, 'success').replace('sss', 'sses')}, ${plural(ch.death.fail, 'failure')}"><span>Successes</span>${pips(ch.death.pass, 'good')}<span>Failures</span>${pips(ch.death.fail, 'bad')}</p>
+      ${ch.death.fail < 3 && ch.death.pass < 3 ? '<button class="primary" data-do="death">Roll death save</button>' : ''}
+    </div>`;
+}
+
+function healthCard(ch, d) {
+  return `<h2 id="sheet-title" tabindex="-1" autofocus>Health and rest</h2>
+    <p>${ch.hp} of ${d.maxHp} health${ch.temp ? `, and ${ch.temp} temporary` : ''}. ${ch.mp} of ${d.maxMp} MP.</p>
+    <form class="amount" data-form="hp">
+      <input name="amount" type="number" inputmode="numeric" min="1" max="999" value="1" aria-label="Amount" />
+      <button name="act" value="damage">Damage</button><button name="act" value="heal">Heal</button><button name="act" value="temp">Temp HP</button>
+    </form>
+    ${ch.hp === 0 ? dying(ch) : ''}
+    <div class="row"><span>Magic points (MP)</span><span class="stepper"><button data-do="mp:-1" aria-label="Spend 1 MP"${ch.mp <= 0 ? ' disabled' : ''}>−</button><b>${ch.mp}</b><button data-do="mp:1" aria-label="Recover 1 MP"${ch.mp >= d.maxMp ? ' disabled' : ''}>+</button></span></div>
+    <div class="row wrap"><button data-do="rest:short">Short rest</button><button data-do="rest:long">Long rest</button></div>
+    <p class="muted">A short rest restores half your HP and MP. A long rest restores everything.</p>`;
+}
+
+function attackCard(ch, d, i) {
+  const a = d.attacks[i];
+  if (!a) return '';
+  return `<div class="sheet-head" style="--hue:190">${icon(a.style === 'unarmed' ? 'wpn.unarmed' : a.style === 'ranged' ? 'wpn.ranged' : 'wpn.melee')}<div><h2 id="sheet-title" tabindex="-1" autofocus>${esc(a.name)}</h2><small>Attack</small></div></div>
+    <p>Roll to see if you hit. If you do, roll the damage.</p>
+    <ul class="facts" style="--hue:190"><li>${signed(a.hit)} to hit ${modeMark(a.mode)}</li><li>${a.dice}${a.mod ? ` ${signed(a.mod)}` : ''} damage</li>${a.untrained ? '<li>You are not trained with this weapon yet</li>' : ''}</ul>
+    <button class="primary large" data-do="attack:${i}">Attack</button>`;
+}
+
+function abilityCard(ch, d, a) {
+  if (!ch.owned.includes(a.id)) return '';
+  const left = a.uses ? R.usesLeft(ch, a) : 0;
+  const can = R.canUse(ch, a);
+  const stock = [a.mp && `<span>Costs <b>${a.mp} MP</b>. You have ${ch.mp}.</span>`,
+    a.uses && `<span class="uses">${Array.from({ length: a.uses.max }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('')} ${left ? `${left} of ${a.uses.max} left` : `Comes back after a ${a.uses.per === 'day' ? 'long ' : ''}rest`}</span>`].filter(Boolean).join('');
+  return `<div style="--hue:${a.path.hue}">
+    <div class="sheet-head">${icon(a.path.id)}<div><h2 id="sheet-title" tabindex="-1" autofocus>${a.name}</h2><small>${a.path.name}. ${KINDS[isAction(a) ? kind(a) : 'always']}</small></div></div>
+    <p>${a.text}</p>
+    <ul class="facts">${facts(a).filter((f) => !/^Costs|per (long )?rest$/.test(f)).map((f) => `<li>${f}</li>`).join('')}</ul>
+    ${stock ? `<div class="stock">${stock}</div>` : ''}</div>
+    ${isAction(a) ? `<div class="row wrap"><button class="primary large" data-do="use:${a.id}"${can ? '' : ' disabled'}>${can ? 'Use it' : ch.mp < (a.mp || 0) ? 'Not enough MP' : 'Used up'}</button>
+      ${rollable(a) && (a.mp || a.uses) ? `<button class="quiet" data-do="reroll:${a.id}">Roll again for free</button>` : ''}</div>
+      ${rollable(a) && (a.mp || a.uses) ? '<p class="muted">Roll again for free when it lasts more than one turn.</p>' : ''}` : '<p class="muted">You never need to turn this on.</p>'}`;
+}
+
+// The card that slides up over the page. It redraws with the page, and dice
+// rolled while it is open land inside it.
+function renderSheet() {
+  const box = $('#sheet');
+  const ch = ui.page === 'character' ? current() : null;
+  const [type, id] = ui.sheet || [];
+  const d = ch && ui.sheet ? R.derive(ch) : null;
+  const body = !d ? '' : type === 'health' ? healthCard(ch, d) : type === 'attack' ? attackCard(ch, d, +id) : abilityCard(ch, d, ABILITIES.get(id));
+  if (!body) { ui.sheet = null; if (box.open) box.close(); return; }
+  const focus = box.contains(document.activeElement) ? document.activeElement : null;
+  const act = focus?.dataset.do;
+  const by = focus?.name && focus.value ? `[name="${focus.name}"][value="${focus.value}"]` : null;
+  box.innerHTML = `<button class="quiet close" data-do="shut" aria-label="Close">✕</button>${body}<div class="sheet-result" role="status" aria-live="polite"></div>`;
+  if (!box.open) box.showModal();
+  else ((act && [...box.querySelectorAll('[data-do]')].find((e) => e.dataset.do === act && !e.disabled)) || (by && box.querySelector(`button${by}`)) || $('#sheet-title')).focus({ preventScroll: true });
+}
+
+function openSheet(...sheet) {
+  ui.last = null;
+  renderResult();
+  ui.sheet = sheet;
+  renderSheet();
+}
+
+function rolls(ch, d) {
   const stat = (label, value, hint, act) => (act ? `<button class="stat" data-do="${act}"><span>${label}</span><b>${value}</b><small>${hint}</small></button>` : `<div class="stat"><span>${label}</span><b>${value}</b><small>${hint}</small></div>`);
   const fold = (id, title, body) => `<details class="panel ${id}" data-fold="${id}"${ui.open.has(id) ? ' open' : ''}><summary><h2>${title}</h2></summary>${body}</details>`;
-  const modeMark = (m) => (m ? `<i class="${m > 0 ? 'adv' : 'dis'}">${m > 0 ? 'best of 2' : 'worst of 2'}</i>` : '');
-  const actions = d.owned.filter(isAction);
-  const passives = d.owned.filter((a) => !isAction(a));
-  const down = ch.hp === 0;
-  const pips = (n, kind) => [0, 1, 2].map((i) => `<span class="pip ${i < n ? kind : ''}"></span>`).join('');
   return `
   <section class="stats" aria-label="Combat numbers">
     ${stat('Armor', d.ac, 'What enemies must roll to hit you')}${stat('Speed', `${d.speed} ft`, 'How far you move each turn')}${stat('Turn order', signed(d.init), 'Tap when a fight starts', 'init')}${stat('Skill bonus', signed(d.prof), 'Already added where you are trained')}${stat('Notice', d.passive, 'What you spot without rolling')}
   </section>
   ${d.untrained.length ? `<p class="notice">You are not trained with your ${d.untrained.join(' or ')}, so you roll twice and keep the worst on attacks, Strength and Dexterity.</p>` : ''}
-  <div class="col">
-  <section class="panel vitals">
-    <h2>Health and rest</h2>
-    <form class="amount" data-form="hp">
-      <input name="amount" type="number" inputmode="numeric" min="1" max="999" value="1" aria-label="Amount" />
-      <button name="act" value="damage">Damage</button><button name="act" value="heal">Heal</button><button name="act" value="temp">Temp HP</button>
-    </form>
-    ${down ? `<div class="death">
-      <p>${ch.death.fail >= 3 ? `<b>${esc(ch.name)} has died.</b> Healing will bring them back if your table allows it.` : ch.death.pass >= 3 ? '<b>Stable.</b> Unconscious, but no longer dying.' : '<b>Dying.</b> Roll a death save each turn. 10 or more is a success.'}</p>
-      <p class="pips" aria-label="${plural(ch.death.pass, 'success').replace('sss', 'sses')}, ${plural(ch.death.fail, 'failure')}"><span>Successes</span>${pips(ch.death.pass, 'good')}<span>Failures</span>${pips(ch.death.fail, 'bad')}</p>
-      ${ch.death.fail < 3 && ch.death.pass < 3 ? '<button class="primary" data-do="death">Roll death save</button>' : ''}
-    </div>` : ''}
-    <div class="row"><span>Magic points (MP)</span><span class="stepper"><button data-do="mp:-1" aria-label="Spend 1 MP"${ch.mp <= 0 ? ' disabled' : ''}>−</button><b>${ch.mp}</b><button data-do="mp:1" aria-label="Recover 1 MP"${ch.mp >= d.maxMp ? ' disabled' : ''}>+</button></span></div>
-    <div class="row wrap"><button data-do="rest:short">Short rest</button><button data-do="rest:long">Long rest</button></div>
-    <p class="muted">A short rest restores half your HP and MP. A long rest restores everything.</p>
-    ${xpForm()}
-  </section>
   <section class="panel scores">
     <h2>What do you want to try?</h2><p>Say what you do, then tap the closest match to roll for it.</p>
     <div class="score-grid">${DISCIPLINES.map((x) => `<button class="score" style="--hue:${x.hue}" data-do="score:${x.key}">${icon(x.key)}<span>${x.name}</span><b>${signed(d.mods[x.key])}</b></button>`).join('')}</div>
     <p class="muted">The number is added to your roll. It goes up by 1 for every two abilities you learn there.</p>
   </section>
+  <div class="col">
   ${fold('saves', 'Resisting danger', `<p>When something happens to you, like a trap, a spell or poison, your game master tells you which of these to roll.</p>
     <div class="chips">${d.saves.map((s) => `<button class="chip${s.trained ? ' trained' : ''}" data-do="save:${s.key}">${s.name} <b>${signed(s.mod)}</b>${modeMark(s.mode)}</button>`).join('')}</div>
     <p class="muted">Learn 4 abilities under one of these and you get better at resisting with it.</p>
@@ -242,29 +317,11 @@ function play(ch, d) {
     <div class="chips">${Object.keys(R.CONDITIONS).map((c) => `<button class="chip" aria-pressed="${ch.conditions.includes(c)}" data-do="condition:${c}">${c}</button>`).join('')}</div>
     ${ch.conditions.length ? `<ul class="passives">${ch.conditions.map((c) => `<li><strong>${c}</strong> ${R.CONDITIONS[c].text}</li>`).join('')}</ul>` : ''}
   `)}
-  </div>
-  <div class="col">
-  <section class="panel attacks">
-    <h2>Attack</h2><p>Tap to see if you hit, then roll the damage.</p>
-    <ul class="lines">${d.attacks.map((a, i) => `<li><button class="line" data-do="attack:${i}"><span><strong>${esc(a.name)}</strong> ${modeMark(a.mode)}<small>${a.dice}${a.mod ? ` ${signed(a.mod)}` : ''} damage${a.untrained ? ', not trained' : ''}</small></span><b>${signed(a.hit)}</b></button></li>`).join('')}</ul>
-    ${d.attacks.length === 1 ? `<p class="muted">Add a weapon on the <a href="#/c/${ch.id}/gear">Gear page</a>.</p>` : ''}
-  </section>
-  <section class="panel abilities">
-    <h2>Your abilities</h2>
-    ${actions.length ? `<ul class="cards">${actions.map((a) => `<li style="--hue:${a.path.disc.hue}">
-      <div class="card-head">${icon(`k.${kind(a)}`)}<strong>${a.name}</strong><small>${abilityCost(ch, a) || 'As often as you like'}</small></div>
-      <p>${a.text}</p>
-      <div class="row"><button class="use" data-do="use:${a.id}"${R.canUse(ch, a) ? '' : ' disabled'}>${R.canUse(ch, a) ? 'Use' : ch.mp < (a.mp || 0) ? 'Not enough MP' : 'Used up'}</button>
-      ${rollable(a) && (a.mp || a.uses) ? `<button class="quiet" data-do="reroll:${a.id}" title="Roll without spending anything">Roll only</button>` : ''}
-      <small>${a.dmg || a.heal || ''}</small></div></li>`).join('')}</ul>` : ''}
-    ${passives.length ? `<h3>Always on</h3><ul class="passives">${passives.map((a) => `<li style="--hue:${a.path.disc.hue}"><strong>${a.name}</strong> ${a.text}</li>`).join('')}</ul>` : ''}
-    ${d.owned.length ? '' : `<p>Nothing yet. Everyone starts here.</p><a class="button primary" href="#/c/${ch.id}/traits">Choose your first ability</a>`}
-  </section>
-  </div>
   ${fold('skills', 'Skills', `<p>More exact than the big nine. Use one when it fits what you are doing.</p>
     <ul class="skill-list">${d.skills.map((s) => `<li><button class="${s.trained ? 'trained' : ''}" data-do="skill:${s.name}"><span>${s.name} ${modeMark(s.mode)}${s.expert ? '<i class="adv">double bonus</i>' : ''}</span><b>${signed(s.mod)}</b></button></li>`).join('')}</ul>
     <p class="muted">Most paths train a skill with their first ability. Trained skills are bold.</p>
-  `)}`;
+  `)}
+  </div>`;
 }
 
 const xpForm = () => `<form class="amount" data-form="xp">
@@ -283,7 +340,7 @@ function traits(ch, d) {
   const need = steps.reduce((sum, a) => sum + a.cost, 0);
   const started = [...new Set(d.owned.map((a) => a.path))];
   return `
-  ${goal ? `<section class="panel goal" style="--hue:${goal.path.disc.hue}"><h2>Your goal: ${goal.name}</h2>
+  ${goal ? `<section class="panel goal" style="--hue:${goal.path.hue}"><h2>Your goal: ${goal.name}</h2>
     <ol class="steps">${steps.map((a, i) => `<li class="${i ? '' : 'next'}">${a.name}<small>${a.cost} XP</small></li>`).join('')}</ol>
     <p>${ch.xp >= need ? 'You can afford every step now.' : `${need - ch.xp} more XP to get there.`}</p>
     <div class="row wrap"><button class="primary" data-do="learn:${steps[0].id}"${ch.xp < steps[0].cost ? ' disabled' : ''}>Learn ${steps[0].name}</button><button class="quiet" data-do="show:${goal.id}">Show me</button><button class="quiet" data-do="cleargoal">Clear goal</button></div></section>` : ''}
@@ -293,7 +350,7 @@ function traits(ch, d) {
       ${d.nextRank ? `<p class="muted">Spend ${d.nextRank[0] - d.spent} more XP and your skill bonus rises to +${d.nextRank[1]}.</p>` : ''}</div>
     <div class="panel"><label class="search">Know what you want?<input type="search" data-input="query" data-keep="query" value="${esc(ui.query)}" placeholder="Search, like “heal”" autocomplete="off" /></label>
       <div class="chips ideas">${IDEAS.map((w) => `<button class="chip" data-do="idea:${w}" aria-pressed="${ui.query === w}">${w}</button>`).join('')}</div></div>
-    ${started.length ? `<div class="panel"><h2>Keep growing</h2><div class="chips">${started.map((p) => `<button class="chip begun" style="--hue:${p.disc.hue}" data-do="go:${p.id}">${icon(p.id)}${p.name} <small>${p.abilities.filter((a) => ch.owned.includes(a.id)).length}/${p.abilities.length}</small></button>`).join('')}</div></div>` : ''}
+    ${started.length ? `<div class="panel"><h2>Keep growing</h2><div class="chips">${started.map((p) => `<button class="chip begun" style="--hue:${p.hue}" data-do="go:${p.id}">${icon(p.id)}${p.name} <small>${p.abilities.filter((a) => ch.owned.includes(a.id)).length}/${p.abilities.length}</small></button>`).join('')}</div></div>` : ''}
   </section>`;
 }
 
@@ -305,7 +362,7 @@ function results(ch) {
   const back = '<button class="quiet" data-do="clearquery">Back to the tree</button>';
   if (!hits.length) return `<h2>Nothing matches “${esc(ui.query)}”</h2><p>Try one simple word, such as “fire” or “hide”.</p>${back}`;
   return `<div class="row"><h2>${plural(hits.length, 'ability').replace('abilitys', 'abilities')}</h2>${back}</div>
-    <ul class="hits">${hits.map((a) => `<li><button style="--hue:${a.path.disc.hue}" data-do="show:${a.id}">${icon(`k.${kind(a)}`)}<span><strong>${a.name}</strong><small>${a.path.disc.name}, ${a.path.name}${ch.owned.includes(a.id) ? ' (learned)' : ''}</small><span>${a.text}</span></span></button></li>`).join('')}</ul>`;
+    <ul class="hits">${hits.map((a) => `<li><button style="--hue:${a.path.hue}" data-do="show:${a.id}">${icon(`k.${kind(a)}`)}<span><strong>${a.name}</strong><small>${a.path.disc.name}, ${a.path.name}${ch.owned.includes(a.id) ? ' (learned)' : ''}</small><span>${a.text}</span></span></button></li>`).join('')}</ul>`;
 }
 
 // Curves from one choice down to the three it opens. from and chosen are 0 to 2.
@@ -353,7 +410,7 @@ function pathTree(ch, p, from) {
   const root = p.abilities[0];
   const mastery = p.abilities.at(-1);
   const picked = p.abilities.find((a) => a.id === ui.pick) || p.abilities.find((a) => R.canLearn(ch, a) && a.cost <= ch.xp) || p.abilities.find((a) => R.canLearn(ch, a)) || root;
-  const hue = p.disc.hue;
+  const hue = p.hue;
   const firsts = p.branches.map((b) => p.abilities[b.first]);
   const open = p.branches.findIndex((b) => [b.first, ...b.rest].includes(picked.step));
   const svg = (paths, cls = '') => `<svg class="limbs${cls}" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
@@ -385,7 +442,7 @@ function detail(ch, a) {
   const owned = ch.owned.includes(a.id);
   const ready = R.canLearn(ch, a);
   let action;
-  if (owned) action = ch.resting && R.canRefund(ch, a) ? `<button data-do="refund:${a.id}">Trade back for ${a.cost} XP</button>` : '<p class="learned">You know this.</p>';
+  if (owned) action = ch.resting && R.canRefund(ch, a) ? `<button data-do="refund:${a.id}">Trade back for ${a.cost} XP</button>` : `<button class="learn" data-do="open:ability:${a.id}">Open this ability</button>`;
   else if (ready && ch.xp >= a.cost) action = `<button class="learn" data-do="learn:${a.id}">Learn for ${a.cost} XP</button>`;
   else {
     const steps = R.route(ch, a);
@@ -475,9 +532,12 @@ function renderTray() {
 }
 
 function renderResult() {
-  const box = $('#result');
+  const toast = $('#result');
+  const inside = ui.sheet && $('#sheet .sheet-result');
+  const box = inside || toast;
   const r = ui.last;
-  box.hidden = !r;
+  toast.hidden = !r || !!inside;
+  if (inside) toast.innerHTML = '';
   if (!r) { box.innerHTML = ''; return; }
   const face = r.natural === 20 ? ' crit' : r.natural === 1 ? ' fumble' : '';
   box.innerHTML = `
@@ -487,7 +547,8 @@ function renderResult() {
       ${r.note ? `<p>${esc(r.note)}</p>` : ''}${r.detail ? `<small>${esc(r.detail)}</small>` : ''}
       ${r.follow?.length ? `<div class="row wrap">${r.follow.map((f, i) => `<button data-do="follow:${i}">${esc(f.text)}</button>`).join('')}</div>` : ''}
     </div>
-    <button class="quiet close" data-do="dismiss" aria-label="Dismiss">✕</button>`;
+    ${inside ? '' : '<button class="quiet close" data-do="dismiss" aria-label="Dismiss">✕</button>'}`;
+  if (inside && r) box.scrollIntoView({ block: 'nearest' });
 }
 
 function dialog(title, body) {
@@ -499,9 +560,9 @@ function dialog(title, body) {
 const HELP = `<ol class="how">
   <li>${icon('cha')}<p><b>One of you is the game master.</b> They tell the story and play everyone you meet. The rest of you play one character each.</p></li>
   <li>${icon('start')}<p><b>Say what you want to do.</b> “I climb the wall.” “I ask the guard about the key.” If it is easy, it just happens.</p></li>
-  <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Play page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
-  <li>${icon('wpn')}<p><b>In a fight, take turns.</b> Move, then do one thing. To hit, your roll must reach the enemy’s armor. Then roll damage.</p></li>
-  <li>${icon('con')}<p><b>At 0 health you fall.</b> Friends can heal you. Resting brings your health and magic back.</p></li>
+  <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Rolls page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
+  <li>${icon('wpn')}<p><b>In a fight, take turns.</b> Move, then do one thing: tap it on the Abilities page. To hit, your roll must reach the enemy’s armor. Then roll damage.</p></li>
+  <li>${icon('con')}<p><b>At 0 health you fall.</b> Friends can heal you. Resting brings your health and magic back. Tap your health bar to change it or rest.</p></li>
   <li>${icon('mag')}<p><b>Spend XP to grow.</b> The game master hands it out as you play. On the Grow page, buy any ability you like.</p></li>
 </ol><div class="dialog-end"><button class="primary" data-do="close">Got it</button></div>`;
 
@@ -535,6 +596,7 @@ function render() {
   const again = keep ? app.querySelector(`[data-keep="${keep}"]`) : act ? [...app.querySelectorAll('[data-do]')].find((e) => e.dataset.do === act) : null;
   again?.focus({ preventScroll: true });
   if (again && range) again.setSelectionRange(...range);
+  if (ui.sheet || $('#sheet').open) { renderSheet(); renderResult(); }
 }
 
 function go() {
@@ -543,7 +605,7 @@ function go() {
   if (m && m[1] !== ui.id) Object.assign(ui, { trail: null, pick: null, query: '' });
   if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: TABS.some(([k]) => k === m[2]) ? m[2] : 'play' });
   else Object.assign(ui, { page: 'home', id: null });
-  if (before !== `${ui.page}${ui.id}${ui.tab}`) { ui.creating = false; ui.last = null; renderResult(); scrollTo(0, 0); }
+  if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
 }
 
@@ -575,7 +637,7 @@ const change = {
     // Move on to what this ability just opened.
     const next = a.path.abilities.find((b) => b.needs === a && R.canLearn(ch, b));
     if (next && a.step) ui.pick = next.id;
-    record({ label: `Learned ${a.name}`, note: isAction(a) || a.melee || a.ranged || a.unarmed ? `Find it on the Play page. ${ch.xp} XP left.` : `It is always on. ${ch.xp} XP left.`, follow: [{ text: 'Undo', run: () => { if (R.refund(ch, a)) { touch(ch); ui.last = null; renderResult(); render(); } } }] });
+    record({ label: `Learned ${a.name}`, note: `It is on your Abilities page. ${ch.xp} XP left.`, follow: [{ text: 'See it', run: () => openSheet('ability', a.id) }, { text: 'Undo', run: () => { if (R.refund(ch, a)) { touch(ch); ui.last = null; renderResult(); render(); } } }] });
   },
   refund(ch, id) {
     const a = ABILITIES.get(id);
@@ -613,6 +675,10 @@ const change = {
 };
 
 const act = {
+  open(type, id) { openSheet(type, id); },
+  health() { openSheet('health'); },
+  shut() { $('#sheet').close(); },
+  group(key) { ui.group = key; render(); },
   account: accountDialog,
   close: () => $('#dialog').close(),
   signin: signIn,
@@ -675,7 +741,7 @@ const forms = {
   create(data) { 
     const race = data.get('race') === 'custom' ? data.get('ownRace').trim() : data.get('race');
     const ch = add({ v: 2, name: data.get('name').trim(), ancestry: race, origin: data.get('origin').trim(), hp: 20, xp: START_XP });
-    Object.assign(ui, { creating: false, trail: null, pick: null, query: '' });
+    Object.assign(ui, { creating: false, sheet: null, group: '', trail: null, pick: null, query: '' });
     location.hash = `#/c/${ch.id}/traits`; },
   hp(data, how, ch) {
     const n = Math.max(0, Math.min(999, Math.trunc(+data.get('amount')) || 0));
@@ -763,6 +829,8 @@ document.addEventListener('change', async (event) => {
 });
 
 document.addEventListener('toggle', (event) => { const id = event.target.dataset?.fold; if (id) { if (event.target.open) ui.open.add(id); else ui.open.delete(id); } }, true);
+$('#sheet').addEventListener('close', () => { ui.sheet = null; ui.last = null; renderResult(); });
+$('#sheet').addEventListener('click', (event) => { if (event.target === event.currentTarget) event.currentTarget.close(); });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ui.tray) act.tray(); });
 addEventListener('hashchange', go);
 matchMedia('(min-width: 1100px)').addEventListener('change', renderTray);
