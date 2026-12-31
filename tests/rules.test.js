@@ -143,3 +143,28 @@ test('characters from the first version arrive with their XP back', () => {
   assert.deepEqual(store.characters.map((c) => [c.name, c.ancestry, c.xp]), [['Old Hand', 'Elf', 9]]);
   assert.ok(saved.has('tabletopTraitState.backup'));
 });
+
+test('nothing can be learned that the character cannot use', () => {
+  for (const a of ABILITIES.values()) {
+    const ch = fresh({ xp: 200 });
+    for (const s of R.route(ch, a)) { assert.equal(R.lacks(ch, s), '', `${a.id} via ${s.id}`); assert.ok(R.learn(ch, s), `${a.id} via ${s.id}`); }
+    assert.ok(R.canUse(ch, a), `${a.id} costs more magic than its owner has`);
+    // Bending or recovering magic is only for those who have some, or it does something else as well.
+    if (a.path.disc.key !== 'mag' && (a.mp || a.gain)) assert.ok(a.heal || ch.mp > 0, a.id);
+    if (/\bspells? you (know|cast)\b|\byour spell/i.test(a.text)) assert.ok(a.req || a.needs?.req || a.dmg || ch.owned.some((id) => R.route(fresh(), get(id)).some((s) => s.req)) || a.path.disc.key === 'mag', a.id);
+  }
+  const ch = fresh({ xp: 20 });
+  assert.equal(R.canLearn(ch, get('int.spellshaping.loose-thread')), false);
+  R.learn(ch, get('mag.fire.spark'));
+  assert.ok(R.learn(ch, get('int.spellshaping.loose-thread')));
+  assert.equal(R.canLearn(ch, get('int.spellshaping.widen')), false, 'Spark covers no area');
+  assert.ok(R.canLearn(ch, get('int.spellshaping.quiet-casting')));
+  assert.equal(R.canRefund(ch, get('mag.fire.spark')), false, 'the last spell stays while something builds on it');
+});
+
+test('abilities bought before that cannot be used are given back', () => {
+  const ch = fresh({ xp: 1, owned: ['int.spellshaping.loose-thread', 'int.spellshaping.widen', 'int.spellshaping.careful-shape', 'cra.runes.glowing-rune', 'cra.runes.bind-rune'] });
+  assert.deepEqual(ch.owned, ['cra.runes.glowing-rune', 'cra.runes.bind-rune']);
+  assert.equal(ch.xp, 7);
+  assert.equal(clean(ch).xp, 7);
+});

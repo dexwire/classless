@@ -15,6 +15,8 @@
 //   train:heavy    armor training (light, medium, heavy, shield)
 //   melee:d8 ranged:d8 unarmed:2d4                best weapon die you can use
 //   expert:Stealth double proficiency             adv:Stealth     advantage
+//   req:spell      cannot be learned without a spell (see SPELLS below). Anything a
+//                  character may not have needs this, or must work without it.
 //   gain:5 hurt:10 temp:15                        restores MP, costs HP, gives temporary HP
 
 const SOURCE = `
@@ -157,7 +159,7 @@ Wall Jump | Leap from wall to wall to climb as high as the walls go. |
 Air Step | Take one extra jump in mid-air. |
 Never Touched | For 1 minute your speed is doubled and nothing can slow or stop you. | 1/day
 # Riding | At home in the saddle | Animal Handling | Charge | Trick Riding | Bonded Mount
-Steady Seat | You cannot be thrown from a mount, and mounting takes no time. |
+Steady Seat | A loyal riding horse is yours. You cannot be thrown from a mount, and mounting takes no time. |
 Whistle | Your mount comes to you from up to a mile away. |
 Lance Charge | After riding 20 ft in a line, add damage to your hit. | dmg:2d8 piercing
 Trample | Ride straight through your enemies. | 2/rest, save:Dex, dmg:4d6 bludgeoning
@@ -172,7 +174,7 @@ Shared Shield | Once a round, take a hit meant for your mount, or let it dodge. 
 Any Beast | Ride anything willing, from a boar to a griffon. |
 Unbroken Charge | You and your mount cross 100 ft, hitting everyone in your path. | 1/day, save:Dex, dmg:8d6 bludgeoning
 # Rope Work | Whips, chains, hooks and good knots | Sleight of Hand | Whip | Grappling Hook | Knots
-Handy Rope | Throw, tie and untie a rope from 30 ft away. |
+Handy Rope | You always carry a good rope. Throw, tie and untie it from 30 ft away. |
 Good Knot | Nobody escapes your knots without cutting them. | adv:Sleight of Hand
 Lash | Crack a whip or chain at something up to 15 ft away. | atk:melee, dmg:1d8 slashing
 Yank | Whip a weapon out of a hand, or feet out from under a body. | 3/rest, save:Str
@@ -313,14 +315,14 @@ Deadliest Thing Alive | Once a day, a single touch carries enough poison to fell
 # Arcana | Understand how magic works | Arcana | Unweave | Scroll Study | Identify
 Magnet | Sense magic within 60 ft and point to its source. |
 Discerner | Touch a magic item or effect to learn what it does. |
-Counterspell | As a reaction, stop a spell being cast within 60 ft. | mp3
-Dispel | End one magical effect you can see. | mp4
+Counterspell | As a reaction, stop a spell being cast within 60 ft. | 2/rest
+Dispel | End one magical effect you can see. | 2/rest
 Scroll Reader | Cast from any scroll, even for magic you never learned. |
 Spell Thief | After you see a spell cast, cast it once yourself before you rest. | 1/rest
 Attunement | Use any magic item, even one made for somebody else. |
-Drain Magic | When you stop a spell, recover 3 MP. | 1/rest, gain:3
-Null Circle | No magic works within 10 ft of you for 1 minute. | mp4, 1/day
-Quick Scribe | Write any spell you know onto a scroll during a rest. | 1/day
+Drain Magic | When you stop a spell, its power heals you. If you use magic, recover 3 MP too. | 1/rest, heal:2d6, gain:3
+Null Circle | No magic works within 10 ft of you for 1 minute. | 1/day
+Quick Scribe | Write a scroll during a rest. It holds a blast of force, or any spell you know. | 1/day, save:Dex, dmg:4d8 force
 Double Reading | Cast from a scroll without using it up. | 1/rest
 See the Weave | See magic as colored light, through walls and pockets. |
 Curse Breaker | Lift a curse from a person or an object. | 1/day
@@ -401,17 +403,17 @@ Load Bearing | Point to the one stone, beam or bolt that holds it all up. | 2/re
 Improvised Lift | Raise or lower your whole party 100 ft safely. |
 Wonder of the World | Once a day, finish a month of building in an hour. | 1/day, expert:Investigation
 # Spellshaping | Bend a spell while you cast it | Arcana | Bigger | Sharper | Subtle
-Loose Thread | Make any spell you cast look, sound or smell however you like. |
+Loose Thread | Make any spell you cast look, sound or smell however you like. | req:spell
 Quiet Casting | Cast without speaking or moving your hands. |
-Widen | Double the size of the area your spell covers. | 2/rest
-Two for One | A spell that targets one creature also targets a second. | 1/rest
-Heighten | One target has disadvantage to resist your spell. | 2/rest
-Overcharge | Pour more power in. Your spell deals this much extra. | 2/rest, dmg:3d8 bonus
+Widen | Double the size of the area your spell covers. | 2/rest, req:area
+Two for One | A spell that targets one creature also targets a second. | 1/rest, req:single
+Heighten | One target has disadvantage to resist your spell. | 2/rest, req:resisted
+Overcharge | Pour more power in. Your spell deals this much extra. | 2/rest, dmg:3d8 bonus, req:harm
 Delay | Cast a spell now, and have it go off up to an hour later. | 1/rest
-Careful Shape | Leave any allies you choose out of your spell's area. |
+Careful Shape | Leave any allies you choose out of your spell's area. | req:area
 Long Reach | Double how far away you can cast. |
-Seeking Spell | When a spell misses, roll the attack again. | 2/rest
-Change the Element | Swap your spell's damage for fire, cold, lightning, acid or anything else. |
+Seeking Spell | When a spell misses, roll the attack again. | 2/rest, req:aimed
+Change the Element | Swap your spell's damage for fire, cold, lightning, acid or anything else. | req:harm
 Spell in a Stone | Store a spell in an object. Anyone holding it can set it off. | 1/day
 Thrifty | When you cast a spell, get 2 MP back. | 2/rest, gain:2
 Make It Yours | Once a day, cast any spell you have ever seen, shaped however you like. | 1/day, gain:6
@@ -480,7 +482,7 @@ Not on My Watch | For one fight, nobody you can see can die. | 1/day
 # Insight | Know the person in front of you, and yourself | Insight | Still Mind | Open Book | Balance
 Honest Eyes | You can tell when somebody is lying to your face. |
 Centered | End one fear or charm effect on yourself. | 2/rest
-Meditate | Clear your mind for ten minutes to recover 5 MP. | 1/day, gain:5
+Meditate | Clear your mind for ten minutes to heal. If you use magic, recover 5 MP too. | 1/day, heal:2d8, gain:5
 Unshakeable | You cannot be charmed, frightened or have your mind read. |
 Read Intent | Learn what a creature wants most right now. | 2/rest
 Old Soul | Ask what somebody has done that they regret, and know the answer. | 1/day, expert:Insight
@@ -604,7 +606,7 @@ Hard Stare | Hold a creature's eye. It looks away and hesitates. | save:Wis
 Dark Rumors | People have heard about you. Most of it is worse than the truth. | adv:Intimidation
 Scare Off | One enemy runs from you for 1 round. | 3/rest, save:Wis
 Wave of Dread | Every enemy within 30 ft drops back and will not come closer for 1 minute. | 1/rest, save:Wis
-Last Warning | Tell someone what happens if they do that. If they do it, they take this. | 2/rest, save:Cha, dmg:4d6 psychic
+Last Warning | Tell someone what happens if they do that. If they do it, they take this and are frightened. | 2/rest, save:Cha, dmg:4d6 psychic
 Break Their Nerve | A frightened creature gives up and drops its weapon. | 1/rest, save:Wis
 They Know My Name | Weak enemies let you pass without a fight. | 1/rest, save:Cha
 Worst Fear | A creature sees the thing it fears most, and it hurts. | 2/rest, save:Wis, dmg:4d8 psychic
@@ -960,7 +962,7 @@ Drop the Chandelier | Cut, kick or shoot something so that it falls on them. | 1
 Swing a Friend | Use a willing ally as a weapon. You both hit. | 1/rest, atk:melee, dmg:4d8 bludgeoning
 Everybody Fight | Start a brawl. Enemies hit each other for 1 round. | 1/rest, save:Wis
 Roll with the Punches | The more it hurts, the more fun it gets. | 2/rest, temp:10
-Broken Bottle | The pieces of what you just broke are a weapon too. | 3/rest, atk:melee, dmg:2d6 slashing
+Broken Bottle | Smash whatever is closest. The pieces are a weapon too. | 3/rest, atk:melee, dmg:2d6 slashing
 Use Their Own | Take the weapon out of a creature's hand and hit it with that. | 1/rest, save:Str, dmg:3d8 slashing
 Armed with a Spoon | Once a day, win a fight with the least likely thing in the room. | 1/day, atk:melee, dmg:8d10 bludgeoning
 
@@ -973,8 +975,8 @@ Masterwork Blade | Craft a weapon with a +2 bonus, one at a time. | expert:Smith
 Reinforce | During a rest, give one creature's armor +1 AC until the next rest. |
 Masterwork Plate | Craft armor that halves one damage type of your choice. | expert:Smithing
 Perfect Tool | Make a tool built for one exact job. It cannot fail at it once. | 1/day
-Balanced | Weapons you make give their owner a better first strike. | +init2
-Magic Metal | Forge with silver, star iron or dragonbone. | dmg:1d8 force
+Balanced | Weapons you make or sharpen give their owner a better first strike. | +init2
+Magic Metal | Work silver, star iron or dragonbone into any weapon. | dmg:1d8 force
 Helmet Maker | Your party's helmets stop critical hits, once each per rest. | 1/rest
 Light as Cloth | Rework heavy armor so that anyone can move in it. | 1/day
 Traveling Forge | Work metal anywhere, with nothing but a campfire. |
@@ -997,7 +999,7 @@ Transmute | Turn one common material into another, like wood into stone. | 1/day
 Philosopher's Flask | Brew one potion that can do whatever you need. | 1/day, expert:Alchemy
 # Runes | Write magic into things | Arcana | Weapon Runes | Ward Runes | Spell Runes
 Glowing Rune | Mark an object to glow, chime or warm up when you say so. |
-Bind Rune | Store one spell you know in an object. Anyone can release it once. | 1/day
+Bind Rune | Store a blast of force in an object, or any spell you know. Anyone can release it once. | 1/day, save:Dex, dmg:3d8 force
 Rune of Striking | Mark a weapon. It counts as magical and deals extra damage until your next rest. | 1/rest, dmg:1d6 force
 Rune of Returning | A marked weapon flies back to its owner's hand from any distance. |
 Alarm Rune | Mark a doorway or camp. You know at once when it is crossed. |
@@ -1008,7 +1010,7 @@ Living Ink | Runes on your skin wake up and guard you. | +ac1
 Seal | Close a door, a box or a mouth. Only you can open it. | 2/rest, save:Str
 Circle of Safety | Draw a circle that monsters cannot cross for an hour. | 1/day, save:Cha
 Rune of Memory | Store a sound, a picture or a message in a stone. |
-Power Rune | Store 5 MP in a rune and take it back when you need it. | 1/day, gain:5
+Power Rune | Store strength in a rune and take it back to heal. If you use magic, recover 5 MP too. | 1/day, heal:3d8, gain:5
 First Word | Write the oldest rune. For 1 minute, what you write becomes true. | 1/day
 # Gadgets | It will probably work | Tinkering | Machines | Traps | Lockbreaking
 Tinker | Build small devices such as lighters, music boxes and grappling hooks. |
@@ -1085,6 +1087,16 @@ export const OLD_COSTS = [1, 2, 3, 4, 3, 4, 3];
 const HUES = { fire: 42, ice: 215, storm: 262, stone: 70, growth: 140, moon: 240, light: 92, shadow: 320, summoning: 185, shapeshifting: 115, mind: 345, water: 230, sound: 290, teleporting: 305, time: 78 };
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Kinds of spells that other abilities build on: what to call one, and which count.
+const cast = (a) => a.path.disc.key === 'mag' && (a.mp || a.atk === 'spell');
+export const SPELLS = {
+  spell: ['a spell', cast],
+  harm: ['a spell that deals damage', (a) => cast(a) && a.dmg && a.dmgType !== 'bonus'],
+  aimed: ['a spell that you roll to hit with', (a) => cast(a) && a.atk],
+  resisted: ['a spell that a target can resist', (a) => cast(a) && a.save],
+  area: ['a spell that covers an area', (a) => cast(a) && a.save && /circle|cone|\bline\b|square|within \d+ ft\b.*(everyone|all)|(everyone|enemies).*within/i.test(a.text)],
+  single: ['a spell aimed at one creature', (a) => cast(a) && (a.atk || /^[^.]*\b(a|one) creature\b/i.test(a.text))],
+};
 
 function parseOptions(text) {
   const o = { bonus: {}, train: [], adv: [], expert: [] };
@@ -1099,6 +1111,7 @@ function parseOptions(text) {
     else if ((m = raw.match(/^heal:(\S+)$/))) o.heal = m[1];
     else if ((m = raw.match(/^(melee|ranged|unarmed):(\S+)$/))) o[m[1]] = m[2];
     else if ((m = raw.match(/^(train|adv|expert):(.+)$/))) o[m[1]].push(m[2]);
+    else if ((m = raw.match(/^req:(\w+)$/)) && SPELLS[m[1]]) o.req = m[1];
     else throw new Error(`Unknown trait option: ${raw}`);
   }
   return o;
