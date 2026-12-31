@@ -483,7 +483,8 @@ function detail(ch, a) {
     const steps = R.route(ch, a);
     const total = steps.reduce((sum, x) => sum + x.cost, 0);
     const why = a.mastery && !ready ? `Learn any ${MASTERY_NEEDS - R.known(ch, a.path)} more abilities in ${a.path.name} first. About ${total} XP in all.` : ready ? `You need ${a.cost - ch.xp} more XP.` : `Learn ${steps.slice(0, -1).map((x) => x.name).join(' and ')} first. ${total} XP for everything.`;
-    action = `<p>${why}</p>${ch.goal === a.id ? '<p class="learned">This is your goal.</p>' : `<button data-do="goal:${a.id}">Make this my goal</button>`}`;
+    const lack = R.lacks(ch, a);
+    action = `<p>${lack ? `Only useful with ${lack}. Learn one first, such as ${steps[steps.indexOf(steps.find((x) => R.lacks(ch, x))) - 1].name}.` : why}</p>${lack ? `<button class="primary" data-do="spells">Show me spells</button>` : ''}${ch.goal === a.id ? '<p class="learned">This is your goal.</p>' : `<button data-do="goal:${a.id}">Make this my goal</button>`}`;
   }
   const first = a.step === 0 && a.path.skill ? [`Trains ${a.path.skill}`] : [];
   return `<article class="detail" aria-live="polite">
@@ -810,6 +811,7 @@ const act = {
   },
   pick(id) { ui.pick = id; render(); $('.detail').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); },
   go(id) { Object.assign(ui, { query: '', trail: trailTo(id), pick: null }); render(); reveal('newest', 'start'); },
+  spells() { Object.assign(ui, { query: '', trail: trailTo('mag.fire').slice(0, 2), pick: null }); render(); reveal('newest', 'center'); },
   clearquery() { ui.query = ''; render(); },
   create() { ui.creating = !ui.creating; render(); scrollTo(0, 0); },
   help() { if (ui.page === 'dm') dm.run('help'); else dialog('How to play', HELP); },

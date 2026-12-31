@@ -1,7 +1,7 @@
 // Saved characters. Guests save on this device. Each signed-in account has its
 // own slot, so two people sharing a browser never mix characters.
 import { ABILITIES, OLD_COSTS, MASTERY_NEEDS } from './traits.js';
-import { CONDITIONS, ARMOR, DICE, clamp } from './rules.js';
+import { CONDITIONS, ARMOR, DICE, clamp, tidy } from './rules.js';
 
 const GUEST = 'classless.guest';
 const LEGACY = 'tabletopTraitState';
@@ -43,6 +43,7 @@ export function clean(c) {
     coins: { gold: num(c?.coins?.gold, 0, 9999999), silver: num(c?.coins?.silver, 0, 9999999), copper: num(c?.coins?.copper, 0, 9999999) },
     resting: !!c?.resting, updatedAt: num(c?.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0),
   };
+  tidy(ch);
   clamp(ch);
   return ch;
 }

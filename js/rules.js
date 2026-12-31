@@ -1,6 +1,6 @@
 // Character rules. Everything here is a plain function of the character, so the
 // sheet never stores a number it could work out.
-import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
+import { DISCIPLINES, ABILITIES, MASTERY_NEEDS, SPELLS } from './traits.js';
 
 export const SAVES = [['Str', 'str'], ['Dex', 'dex'], ['Con', 'con'], ['Int', 'int'], ['Wis', 'wis'], ['Cha', 'cha']];
 
@@ -112,8 +112,36 @@ export const abilityDC = (d, a) => 8 + d.prof + d.mods[a.path.disc.key];
 // How many abilities of a path are known, not counting its mastery.
 export const known = (ch, path) => path.abilities.filter((a) => !a.mastery && ch.owned.includes(a.id)).length;
 
-// The unowned steps that lead to an ability, in the order you would buy them.
+// Whether everything an ability builds on is there, such as a spell to bend.
+const backed = (owned, a) => !a.req || owned.some((id) => SPELLS[a.req][1](ABILITIES.get(id)));
+export const lacks = (ch, a) => (backed(ch.owned, a) ? '' : SPELLS[a.req][0]);
+
+// Gives back the XP for abilities that can no longer be used.
+export function tidy(ch) {
+  const kept = (a) => backed(ch.owned, a) && (a.mastery ? known(ch, a.path) >= MASTERY_NEEDS : !a.needs || ch.owned.includes(a.needs.id));
+  for (let bad; (bad = ch.owned.map((id) => ABILITIES.get(id)).find((a) => !kept(a)));) {
+    ch.owned = ch.owned.filter((id) => id !== bad.id);
+    ch.xp = Math.min(9999, ch.xp + bad.cost);
+    delete ch.uses[bad.id];
+  }
+  return ch;
+}
+
+// The unowned steps that lead to an ability, in the order you would buy them. A
+// spell it needs comes first, the cheapest one there is.
 export function route(ch, ability) {
+  const steps = [];
+  for (const a of climb(ch, ability)) {
+    const owned = [...ch.owned, ...steps.map((s) => s.id)];
+    if (!backed(owned, a)) {
+      const ways = [...ABILITIES.values()].filter((s) => !s.mastery && SPELLS[a.req][1](s)).map((s) => climb({ ...ch, owned }, s));
+      steps.push(...ways.sort((x, y) => x.reduce((n, s) => n + s.cost, 0) - y.reduce((n, s) => n + s.cost, 0))[0]);
+    }
+    steps.push(a);
+  }
+  return steps;
+}
+function climb(ch, ability) {
   if (ability.mastery && !ch.owned.includes(ability.id)) {
     const missing = Math.max(0, MASTERY_NEEDS - known(ch, ability.path));
     // The cheapest way there, always buying what an ability needs first.
@@ -129,8 +157,8 @@ export function route(ch, ability) {
   return steps;
 }
 
-export const canLearn = (ch, a) => !ch.owned.includes(a.id) && (a.mastery ? known(ch, a.path) >= MASTERY_NEEDS : !a.needs || ch.owned.includes(a.needs.id));
-export const canRefund = (ch, a) => ch.owned.includes(a.id) && (a.mastery || (
+export const canLearn = (ch, a) => !ch.owned.includes(a.id) && backed(ch.owned, a) && (a.mastery ? known(ch, a.path) >= MASTERY_NEEDS : !a.needs || ch.owned.includes(a.needs.id));
+export const canRefund = (ch, a) => ch.owned.includes(a.id) && ch.owned.every((id) => backed(ch.owned.filter((x) => x !== a.id), ABILITIES.get(id)) || id === a.id) && (a.mastery || (
   !a.path.abilities.some((b) => b.needs === a && ch.owned.includes(b.id))
   && (known(ch, a.path) > MASTERY_NEEDS || !ch.owned.includes(a.path.abilities.at(-1).id))));
 
