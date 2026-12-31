@@ -12,6 +12,7 @@ import { enemy } from './campaign.js';
 import { newId, num, str, safeId, clean, cleanItem } from './store.js';
 import * as V from './decide.js';
 import { clean as cleanAtlas } from './atlas.js';
+import { gifts, powerOf, petOf } from './powers.js';
 import * as R from './rules.js';
 import * as D from './dice.js';
 
@@ -61,6 +62,11 @@ const open = (g, x, y) => {
   return !!c && c.t !== POOL && !g.solid.has(at(x, y));
 };
 const alive = (u) => !u.out;
+// Heroes and whoever fights beside them are on one side, enemies on the other.
+const foeOf = (u) => u.kind === 'foe';
+const ours = (w, all = false) => w.units.filter((u) => u.kind === 'hero' && (all || upright(u)));
+const own = (w, u) => (u.kind === 'hero' && w.sheets[u.charId] ? gifts(w.sheets[u.charId]) : NONE);
+const NONE = gifts({ owned: [] });
 export const upright = (u) => alive(u) && u.hp > 0;
 // Somebody standing comes before somebody lying on the same square.
 export const unitAt = (w, x, y) => { const here = w.units.filter((u) => alive(u) && u.x === x && u.y === y); return here.find((u) => u.hp > 0) || here[0]; };
@@ -71,6 +77,7 @@ export const shown = (w, o) => { const r = roomOf(w, o); return r ? r.seen : w.d
 
 // Every square a unit can get to, with the number of steps and the way back.
 export function reach(w, u, steps = Infinity, g = grid(w, u.kind === 'hero')) {
+  const easy = own(w, u);
   const found = new Map([[at(u.x, u.y), { x: u.x, y: u.y, n: 0, from: null }]]);
   const block = new Map(w.units.filter((o) => alive(o) && o !== u).map((o) => [at(o.x, o.y), o]));
   let edge = [found.get(at(u.x, u.y))];
@@ -82,8 +89,8 @@ export function reach(w, u, steps = Infinity, g = grid(w, u.kind === 'hero')) {
       // No squeezing diagonally past a corner or through a doorway.
       if (dx && dy && (!open(g, c.x, y) || !open(g, x, c.y) || g.doors.has(k) || g.doors.has(at(c.x, c.y)))) continue;
       const who = block.get(k);
-      if (who && who.kind !== u.kind && who.hp > 0) continue;
-      const cost = c.n + (g.cells.get(k)?.t === RUBBLE ? 2 : 1);
+      if (who && foeOf(who) !== foeOf(u) && who.hp > 0 && !easy.through) continue;
+      const cost = c.n + (g.cells.get(k)?.t === RUBBLE && !easy.rubble && !fxOf(u, 'rubble') ? 2 : 1);
       if (cost > steps) continue;
       const step = { x, y, n: cost, from: c, taken: !!who && who.hp > 0 };
       found.set(k, step);
@@ -151,7 +158,7 @@ const around = (x, y) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => at(x 
 
 // How much one character can take on, by XP put to use. It grows with every
 // few XP rather than only at a new rank, so the next dungeon is always a match.
-const MIGHT = [[0, 0.8], [6, 1.1], [15, 2], [40, 4], [80, 7], [130, 10], [260, 16]];
+const MIGHT = [[0, 0.8], [6, 1.1], [15, 2], [40, 4.5], [80, 10], [130, 17], [260, 30]];
 export function might(xp) {
   const i = Math.max(1, MIGHT.findIndex(([x]) => x > xp)), [[x0, y0], [x1, y1]] = xp >= 260 ? MIGHT.slice(-2) : MIGHT.slice(i - 1, i + 1);
   return y0 + ((Math.min(xp, 400) - x0) / (x1 - x0)) * (y1 - y0);
@@ -300,6 +307,8 @@ function fill(w, plan, door) {
     if (c) room.trap = { name: t.name, text: t.text, x: c.x, y: c.y, r: area > 40 ? 1 : 0, find: n(/Spot it with an? (\d+)/, 12), dc: n(/, (\d+) or more/, 12), save: (t.text.match(/Resist with (\w{3})/)?.[1] || 'Dex').toLowerCase(), dmg: t.text.match(/(\d+d\d+)/)?.[1] || '1d6', type: t.text.match(/\d+d\d+ (\w+)/)?.[1] || 'damage', found: false, done: false };
     if (room.inside === 'trap' && D.die(2) === 1) put('chest', back, { loot: loot(tier) });
   }
+  // Something hidden, for whoever looks closely.
+  if (!['boss', 'trap'].includes(room.inside) && w.rooms.length && D.die(4) === 1) { const c = spot((q) => (edge(q) ? 1 : 0))[0]; if (c) room.secret = { x: c.x, y: c.y, dc: 11 + D.die(5), loot: loot(tier, D.die(3) === 1), found: false }; }
   if (['easy', 'fair', 'hard'].includes(room.inside) && D.die(3) === 1) put('chest', back, { loot: loot(tier) });
   const kinds = p.look.props.split(' ');
   const amount = room.inside === 'empty' ? 2 : Math.round(area / 6);
@@ -322,6 +331,8 @@ function fill(w, plan, door) {
 }
 
 export function build(w, door, p) {
+  // One way out in a while is hidden, as long as there is another.
+  if (w.auto.rooms && p.exits.length > 1 && D.die(3) === 1) Object.assign(p.exits.at(-1), { hidden: true, secret: true, state: 'shut' });
   w.rooms.push(p.room);
   w.doors.push(...p.exits);
   w.props.push(...p.props);
@@ -361,8 +372,8 @@ function leave(w, way, kind, place = w.place) {
   const from = { level: w.level, prop: way?.id || null };
   const next = w.floors.find((f) => f.level === way?.to?.level);
   const { level, floor, rooms, doors, props } = w;
-  const party = w.units.filter((u) => u.kind === 'hero');
-  const here = { level, place: w.place, floor, rooms, doors, props, units: w.units.filter((u) => u.kind !== 'hero') };
+  const party = w.units.filter((u) => !foeOf(u));
+  const here = { level, place: w.place, floor, rooms, doors, props, units: w.units.filter(foeOf) };
   w.floors = [...w.floors.filter((f) => f !== next), here].slice(-KEEP);
   Object.assign(w, next || { level: newId(), place, floor: floor + down, rooms: [], doors: [], props: [], units: [] }, { mode: 'explore', round: 0, turn: null, order: [], ask: null, vote: null, agreed: null });
   if (!next) { w.goal = Math.max(2, w.goal - rooms.length); first(w); }
@@ -412,7 +423,7 @@ export function addFoe(w, ref, where, boss = false) {
   const twins = w.units.filter((u) => u.kind === 'foe' && u.base === base);
   if (twins.length === 1 && twins[0].name === base) twins[0].name = `${base} 1`;
   const hp = e.hp * (boss ? 2 : 1);
-  const u = { id: newId(), kind: 'foe', ref, base, boss, name: twins.length ? `${base} ${Math.max(...twins.map((t) => +(t.name.match(/ (\d+)$/)?.[1] || 1))) + 1}` : base, pic: ref.startsWith('own-') ? 't.own' : `e.${ref}`, hue: e.hue, danger: e.danger, x: c.x, y: c.y, hp, max: hp, ac: e.ac + (boss ? 1 : 0), temp: 0, speed: Math.max(1, Math.round(e.speed / 5)), init: null, steps: 0, act: 0, dodge: false, conditions: [], ends: {}, out: false };
+  const u = { id: newId(), kind: 'foe', ref, base, boss, name: twins.length ? `${base} ${Math.max(...twins.map((t) => +(t.name.match(/ (\d+)$/)?.[1] || 1))) + 1}` : base, pic: ref.startsWith('own-') ? 't.own' : `e.${ref}`, hue: e.hue, danger: e.danger, x: c.x, y: c.y, hp, max: hp, ac: e.ac + (boss ? 1 : 0), temp: 0, speed: Math.max(1, Math.round(e.speed / 5)), init: null, steps: 0, act: 0, dodge: false, conditions: [], ends: {}, fx: [], out: false };
   w.units.push(u);
   if (w.mode === 'fight' && shown(w, u)) joinFight(w, u);
   return u;
@@ -425,7 +436,7 @@ export function refresh(w, u) {
   const ch = w.sheets[u.charId];
   if (!ch) return;
   const d = R.derive(ch);
-  Object.assign(u, { name: ch.name, pic: u.look?.pic || faceOf(ch), hp: ch.hp, max: d.maxHp, temp: ch.temp, ac: d.ac, speed: Math.round(d.speed / 5), conditions: [...ch.conditions], level: d.prof - 1, dead: ch.death.fail >= 3 });
+  Object.assign(u, { name: ch.name, pic: u.look?.pic || faceOf(ch), hp: ch.hp, max: d.maxHp, temp: ch.temp, ac: d.ac, speed: Math.round(d.speed / 5) + (gifts(ch).steps || 0) + Math.max(0, ...w.units.filter((x) => x.kind === 'hero' && w.sheets[x.charId]).map((x) => gifts(w.sheets[x.charId]).auraspeed || 0)), conditions: [...ch.conditions], level: d.prof - 1, dead: ch.death.fail >= 3 });
 }
 const touchSheet = (w, u) => { const ch = w.sheets[u.charId]; if (ch) { ch.updatedAt = Math.max(Date.now(), ch.updatedAt + 1); refresh(w, u); } };
 
@@ -438,9 +449,10 @@ export function addHero(w, character, owner = '') {
   const friend = w.units.find((x) => x.kind === 'hero');
   const c = freeNear(w, friend || middle(w.rooms[0]), 99) || { x: 0, y: 0 };
   const taken = w.units.filter((x) => x.kind === 'hero').map((x) => x.hue);
-  u = { id: newId(), kind: 'hero', charId: ch.id, owner, hue: HERO_COLORS.find((h) => !taken.includes(h)) ?? 200, look: {}, x: c.x, y: c.y, init: null, steps: 0, act: 0, dodge: false, ends: {}, out: false };
+  u = { id: newId(), kind: 'hero', charId: ch.id, owner, hue: HERO_COLORS.find((h) => !taken.includes(h)) ?? 200, look: {}, x: c.x, y: c.y, init: null, steps: 0, act: 0, dodge: false, ends: {}, fx: [], out: false };
   refresh(w, u);
   w.units.push(u);
+  pack(w, u);
   if (w.mode === 'fight') joinFight(w, u);
   say(w, u.name, 'joins the party.', { tone: 'good' });
   return u;
@@ -451,7 +463,34 @@ export function setSheet(w, character) {
   if (!u || (w.sheets[ch.id]?.updatedAt || 0) >= ch.updatedAt) return false;
   w.sheets[ch.id] = ch;
   refresh(w, u);
+  pack(w, u);
   return true;
+}
+// ---------- Animals, helpers and summoned friends ----------
+
+const petHp = (hp, level) => Math.round(hp * (1 + (level - 1) * 0.35));
+function addPet(w, u, kind, left = 0, near = u) {
+  const c = freeNear(w, near, 12), mine = w.units.filter((x) => x.kind === 'pet' && alive(x) && x.by === u.id);
+  if (!c || mine.length >= 6 || w.units.length >= 80) return null;
+  const d = R.derive(w.sheets[u.charId]), max = petHp(kind.hp, u.level), twins = mine.filter((x) => x.base === kind.name).length;
+  const pet = { id: newId(), kind: 'pet', by: u.id, base: kind.name, name: twins ? `${kind.name} ${twins + 1}` : kind.name, pic: kind.pic, hue: kind.hue, dice: kind.dice, shot: !!kind.far, left, aim: d.prof + Math.max(2, d.mods.wis, d.mods.mag, d.mods.cha, d.mods.cra), x: c.x, y: c.y, hp: max, max, ac: 11 + u.level, temp: 0, speed: 7, init: null, steps: 0, act: 0, dodge: false, conditions: [], ends: {}, fx: [], out: false };
+  w.units.push(pet);
+  if (w.mode === 'fight') { pet.init = u.init; sortOrder(w); }
+  return pet;
+}
+// The companions a hero always has stay close, and come back after a fight.
+export function pack(w, u) {
+  if (u.x === null || w.mode === 'fight') return;
+  const g = own(w, u), mine = w.units.filter((x) => x.kind === 'pet' && x.by === u.id);
+  const want = g.pets.map((k, i) => (i || !g.petup.length ? k : { ...k, dice: [k.dice, ...g.petup.map((x) => x.dice)].join('+'), hp: k.hp + g.petup.reduce((s, x) => s + x.hp, 0) }));
+  w.units = w.units.filter((x) => !mine.includes(x) || want.some((k) => k.name === x.base && k.dice === x.dice));
+  for (const k of want) if (!w.units.some((x) => x.kind === 'pet' && x.by === u.id && x.base === k.name)) addPet(w, u, k);
+}
+function follow(w, u) {
+  for (const p of w.units.filter((x) => x.kind === 'pet' && x.by === u.id && alive(x) && far(x, u) > 2)) {
+    p.x = null;
+    Object.assign(p, freeNear(w, u, 99) || { x: u.x, y: u.y });
+  }
 }
 // The same party walks out of one dungeon and into another.
 export function moveParty(from, to) {
@@ -463,6 +502,7 @@ export function moveParty(from, to) {
     const u = addHero(to, from.sheets[old.charId], old.owner);
     if (u) { u.hue = old.hue; u.look = old.look; }
   }
+  from.units = from.units.filter((x) => x.kind !== 'pet');
   for (const u of from.units.filter((x) => x.kind === 'hero')) delete from.sheets[u.charId];
   Object.assign(from, { units: from.units.filter((u) => u.kind !== 'hero'), code: '', vote: null, hands: null, agreed: null, ask: null });
   if (to.units.some((u) => u.kind === 'hero')) say(to, '', `The party arrives at ${to.name}.`, { tone: 'scene' });
@@ -475,7 +515,7 @@ export function removeUnit(w, id) {
   if (w.turn === id) w.turn = null;
   w.units = w.units.filter((x) => x !== u);
   w.order = w.order.filter((x) => x !== id);
-  if (u.kind === 'hero') delete w.sheets[u.charId];
+  if (u.kind === 'hero') { delete w.sheets[u.charId]; w.units = w.units.filter((x) => x.by !== id); w.order = w.order.filter((x) => w.units.some((y) => y.id === x)); }
   settle(w);
 }
 
@@ -487,51 +527,171 @@ export function say(w, who, text, { roll = null, tone = '', fx = null } = {}) {
 }
 const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`);
 
-function hurt(w, u, n, text = '', fx = {}) {
-  if (n <= 0 || !alive(u)) return;
-  const was = u.hp;
-  if (u.kind === 'hero') { const ch = w.sheets[u.charId]; R.damage(ch, n); touchSheet(w, u); } else {
+// ---------- Things that last a while ----------
+
+// Each is { k: what, v: how much, n: uses left, r: turns left, by: who }. Without
+// uses or turns it lasts until the end of the fight.
+const PILES = ['each', 'next', 'burn', 'regen', 'mark', 'doom', 'shape', 'aurafire'];
+const fxOf = (u, k) => (u.fx || []).find((f) => f.k === k);
+const allOf = (u, k) => (u.fx || []).filter((f) => f.k === k);
+function give(w, u, k, { v = '', n = 0, r = 0, by = '' } = {}) {
+  const same = (f) => f.k === k && (!PILES.includes(k) || (f.v === v && f.by === by));
+  u.fx = [...(u.fx || []).filter((f) => !same(f)), { k, v: String(v), n, r: r ? r + (w.turn === u.id ? 1 : 0) : 0, by }].slice(-24);
+}
+const drop = (u, f) => { u.fx = u.fx.filter((x) => x !== f); };
+// Takes one use. Things without a number of uses are not used up.
+function spendFx(u, k) { const f = fxOf(u, k); if (!f) return null; if (f.n > 1) f.n -= 1; else if (f.n === 1) drop(u, f); return f; }
+const near = (w, u, n = 2) => ours(w).filter((x) => x !== u && far(x, u) <= n);
+// What friends close by share with a hero. Their own gifts of this kind count for them too.
+const shared = (w, u, k) => (foeOf(u) ? 0 : Math.max(0, own(w, u)[k] || 0, ...near(w, u).map((x) => own(w, x)[k] || 0)));
+const joined = (w, u, k) => (foeOf(u) ? [] : [u, ...near(w, u)].flatMap((x) => [...own(w, x)[k]]));
+
+// Something that happens by itself. Once a round, except for the ones that keep a hero alive.
+function react(w, u, on, does = null) {
+  const ch = u.kind === 'hero' && w.sheets[u.charId], free = ['drop', 'save'].includes(on[0]);
+  if (!ch || helpless(u) || (!free && w.mode === 'fight' && u.did.includes('react'))) return null;
+  const a = ch.owned.map((id) => ABILITIES.get(id)).find((x) => { const p = powerOf(x).when; return p && on.includes(p.on) && (!does || does.includes(p.does)) && R.canUse(ch, x); });
+  if (!a) return null;
+  R.spend(ch, a);
+  if (!free) u.did.push('react');
+  touchSheet(w, u);
+  say(w, u.name, `${a.name}!`, { tone: 'cast', fx: { k: 'cast', x: u.x, y: u.y, from: [u.x, u.y], hue: a.path.hue } });
+  return { a, does: powerOf(a).when.does };
+}
+// Rolls a d20 for somebody, and once more if luck is on their side.
+function tryFor(w, u, mod, mode, good) {
+  let r = D.d20(mod, Math.sign(mode));
+  if (!good(r) && spendFx(u, 'luck')) { say(w, u.name, 'gets another try.', { roll: { ...r, label: 'First roll' }, tone: 'good' }); r = D.d20(mod, Math.sign(mode)); }
+  return r;
+}
+
+// ---------- Health ----------
+
+const KINDS_OF_HURT = (type) => (type === 'poison' ? 'poison' : type);
+function lessened(w, u, n, src) {
+  const type = KINDS_OF_HURT(src.type || '');
+  if (fxOf(u, 'gone')) return 0;
+  const p = fxOf(u, 'proof');
+  if (p && (p.v === 'all' || p.v.split(',').includes(type))) n = Math.floor(n / 2);
+  if (fxOf(u, 'halve')) n = Math.floor(n / 2);
+  if (u.kind !== 'hero') return n;
+  const g = own(w, u), ch = w.sheets[u.charId];
+  if (g.proof.has(type)) return 0;
+  if (g.res.has(type)) n = Math.floor(n / 2);
+  if (n >= Math.max(4, u.max * 0.25) || n >= u.hp + u.temp) {
+    const x = react(w, u, ['big']);
+    if (x?.does === 'none') return 0;
+    if (x) n = Math.floor(n / 2);
+    if (x?.does === 'proof' && type) give(w, u, 'proof', { v: type });
+  }
+  const heavy = ch.items.some((i) => i.kind === 'armor' && i.equipped && i.armor === 'heavy');
+  n -= (g.soak || 0) + shared(w, u, 'aurasoak') + (u.steps >= u.speed ? g.still || 0 : 0);
+  if (heavy && n <= (g.heavysoak || 0)) return 0;
+  return Math.max(0, n);
+}
+function hurt(w, u, n, text = '', fx = {}, src = {}) {
+  if (n <= 0 || !alive(u)) return 0;
+  if (u.kind === 'hero' && !src.passed) {
+    const friend = near(w, u, 1).find((x) => own(w, x).stepin && x.hp > n * 2 && x.hp > u.hp);
+    if (friend) { say(w, friend.name, `steps in front of ${u.name}.`, { tone: 'good' }); return hurt(w, friend, n, '', {}, { ...src, passed: true }); }
+  }
+  const was = u.hp, full = n;
+  n = lessened(w, u, n, src);
+  if (n < full) text = '';
+  if (n <= 0) { say(w, u.name, 'takes no damage.', { tone: 'good' }); return 0; }
+  let up = '';
+  if (u.kind === 'hero') {
+    const ch = w.sheets[u.charId];
+    R.damage(ch, n);
+    if (ch.hp === 0 && was > 0) {
+      const ward = spendFx(u, 'live'), x = !ward && react(w, u, ['drop']);
+      if (ward || x) { ch.hp = !x || x.does === '1' ? 1 : x.does === 'full' ? u.max : Math.ceil(u.max / 2); up = ` and should have fallen, but stands with ${ch.hp} health.`; }
+    }
+    touchSheet(w, u);
+  } else {
     const soak = Math.min(u.temp, n);
     u.temp -= soak;
     u.hp = Math.max(0, u.hp - (n - soak));
   }
   const fell = u.hp === 0 && was > 0;
-  say(w, u.name, `${text || `takes ${n} damage`}${fell ? (u.kind === 'hero' ? ' and falls.' : ' and is defeated.') : '.'}`, { tone: u.kind === 'hero' ? 'bad' : 'hit', fx: { k: fell ? 'fall' : 'hurt', x: u.x, y: u.y, n, ...fx } });
-  if (fell && u.kind === 'foe') { u.out = true; reward(w, u); if (w.turn === u.id) nextTurn(w); }
+  say(w, u.name, `${text || `takes ${n} damage`}${up || (fell ? (u.kind === 'foe' ? ' and is defeated.' : ' and falls.') : '.')}`, { tone: foeOf(u) ? 'hit' : 'bad', fx: { k: fell ? 'fall' : 'hurt', x: u.x, y: u.y, n, ...fx } });
+  u.last = n;
+  // Being hurt wakes a sleeper and breaks a charm.
+  for (const c of ['Unconscious', 'Charmed']) if (u.ends[c]) relieve(w, u, c);
+  const by = src.by && alive(src.by) ? src.by : null;
+  if (u.kind === 'hero' && u.hp > 0) {
+    const g = own(w, u);
+    if (g.payback[0]) give(w, u, 'payback', { v: g.payback[0], n: 1 });
+    if (g.mendhit) mend(w, u, Math.min(g.mendhit, u.max - u.hp));
+  }
+  if (fell && foeOf(u)) { defeated(w, u, by); return n; }
+  if (fell && u.kind === 'pet') { u.out = true; if (w.turn === u.id) nextTurn(w); }
+  if (by && src.melee && by !== u) {
+    const sting = [...own(w, u).thorns, ...allOf(u, 'thorns').map((f) => f.v)].filter(Boolean);
+    if (sting.length) hurt(w, by, D.roll(sting.join('+')).total, '', {}, {});
+  }
+  settle(w);
+  return n;
+}
+function defeated(w, u, by) {
+  u.out = true;
+  reward(w, u);
+  const hero = by?.kind === 'hero' ? by : null;
+  if (hero) {
+    const g = own(w, hero), ch = w.sheets[hero.charId];
+    for (const dice of g.killheal) mend(w, hero, Math.min(D.roll(dice).total, hero.max - hero.hp));
+    if (g.killact && w.turn === hero.id && !hero.did.includes('killact')) { hero.did.push('killact'); hero.act += 1; hero.steps += hero.speed; say(w, hero.name, 'keeps going.', { tone: 'good' }); }
+    for (const v of g.killnext) give(w, hero, 'next', { v, n: 1 });
+    if (g.trophy) { ch.coins.silver += 4 * u.danger; touchSheet(w, hero); say(w, hero.name, `takes a trophy worth ${4 * u.danger} silver.`, { tone: 'good' }); }
+  }
+  // A curse that jumps finds the closest enemy that is left.
+  for (const f of allOf(u, 'mark')) {
+    const from = w.units.find((x) => x.id === f.by), next = from && own(w, from).markjump && present(w).sort((a, b) => far(a, u) - far(b, u))[0];
+    if (next) give(w, next, 'mark', { v: f.v, by: f.by });
+  }
+  if (w.turn === u.id) nextTurn(w);
   settle(w);
 }
 function mend(w, u, n) {
-  if (n <= 0) return;
+  if (n <= 0 || !alive(u)) return;
   if (u.kind === 'hero') { R.heal(w.sheets[u.charId], n); touchSheet(w, u); } else u.hp = Math.min(u.max, u.hp + n);
   say(w, u.name, `heals ${n}.`, { tone: 'good', fx: { k: 'heal', x: u.x, y: u.y, n } });
 }
-function afflict(w, u, name, rounds = 2) {
-  if (!R.CONDITIONS[name] || u.conditions.includes(name)) return;
-  if (u.kind === 'hero') { w.sheets[u.charId].conditions.push(name); touchSheet(w, u); } else u.conditions.push(name);
-  if (w.mode === 'fight') u.ends[name] = w.round + rounds;
+// Turns are the target's own turns. A boss shakes off the worst of it after one.
+function afflict(w, u, name, turns = 2) {
+  if (!R.CONDITIONS[name] || !alive(u)) return false;
+  const bad = name !== 'Invisible';
+  if (bad && !foeOf(u) && (own(w, u).immune.has(name) || joined(w, u, 'auraimmune').includes(name) || (fxOf(u, 'firm') && ['Prone', 'Grappled', 'Restrained'].includes(name)))) { say(w, u.name, `cannot be ${name.toLowerCase()}.`, { tone: 'good' }); return false; }
+  if (u.boss && ['Paralyzed', 'Stunned', 'Unconscious', 'Charmed'].includes(name)) turns = 1;
+  if (!u.conditions.includes(name)) { if (u.kind === 'hero') { w.sheets[u.charId].conditions.push(name); touchSheet(w, u); } else u.conditions.push(name); }
+  if (w.mode === 'fight' || name === 'Invisible') u.ends[name] = Math.max(u.ends[name] || 0, turns + (w.turn === u.id ? 1 : 0));
+  return true;
 }
 function relieve(w, u, name) {
-  const drop = (l) => l.filter((c) => c !== name);
-  if (u.kind === 'hero') { const ch = w.sheets[u.charId]; ch.conditions = drop(ch.conditions); touchSheet(w, u); } else u.conditions = drop(u.conditions);
+  const rest = (l) => l.filter((c) => c !== name);
+  if (u.kind === 'hero') { const ch = w.sheets[u.charId]; ch.conditions = rest(ch.conditions); touchSheet(w, u); } else u.conditions = rest(u.conditions);
   delete u.ends[name];
 }
 
 // ---------- Fights ----------
 
-const helpless = (u) => u.conditions.some((c) => ['Paralyzed', 'Stunned', 'Unconscious'].includes(c));
+const helpless = (u) => u.conditions.some((c) => ['Paralyzed', 'Stunned', 'Unconscious'].includes(c)) || !!fxOf(u, 'gone');
+const PLACE = { hero: 0, pet: 1, foe: 2 };
 function rollInit(w, u) {
-  const twin = u.kind === 'foe' && w.units.find((x) => x !== u && x.ref === u.ref && x.init !== null && alive(x));
-  u.init = twin ? twin.init : D.die(20) + (u.kind === 'hero' ? R.derive(w.sheets[u.charId]).init : enemy(u.ref)?.init || 0);
+  const twin = foeOf(u) && w.units.find((x) => x !== u && x.ref === u.ref && x.init !== null && alive(x));
+  if (u.kind === 'pet') { u.init = w.units.find((x) => x.id === u.by)?.init ?? 10; return; }
+  u.init = twin ? twin.init : D.die(20) + (u.kind === 'hero' ? R.derive(w.sheets[u.charId]).init + (own(w, u).init || 0) + (spendFx(u, 'early') ? 10 : 0) : enemy(u.ref)?.init || 0);
 }
-const sortOrder = (w) => { w.order = w.units.filter((u) => u.init !== null && alive(u)).sort((a, b) => b.init - a.init || (a.kind === 'hero' ? -1 : 1) - (b.kind === 'hero' ? -1 : 1) || a.name.localeCompare(b.name)).map((u) => u.id); };
-function joinFight(w, u) { rollInit(w, u); sortOrder(w); }
-const present = (w) => w.units.filter((u) => u.kind === 'foe' && alive(u) && shown(w, u));
+const sortOrder = (w) => { const all = w.units; w.order = all.filter((u) => u.init !== null && alive(u)).sort((a, b) => b.init - a.init || PLACE[a.kind] - PLACE[b.kind] || a.name.localeCompare(b.name)).map((u) => u.id); };
+function joinFight(w, u) { rollInit(w, u); Object.assign(u, { did: [], hits: 0 }); if (own(w, u).evade) give(w, u, 'guard', { n: 1 }); sortOrder(w); }
+const present = (w) => w.units.filter((u) => foeOf(u) && alive(u) && shown(w, u));
 
 export function startFight(w) {
-  if (!w.units.some((u) => u.kind === 'hero') || !present(w).length) return;
-  if (w.mode === 'fight') { for (const u of present(w)) if (u.init === null) rollInit(w, u); sortOrder(w); return; }
+  if (!ours(w, true).length || !present(w).length) return;
+  if (w.mode === 'fight') { for (const u of present(w)) if (u.init === null) { rollInit(w, u); u.did = []; } sortOrder(w); return; }
   Object.assign(w, { vote: null, hands: null, mode: 'fight', round: 1 });
-  for (const u of [...w.units.filter((x) => x.kind === 'hero'), ...present(w)]) rollInit(w, u);
+  const all = [...ours(w, true), ...w.units.filter((x) => x.kind === 'pet'), ...present(w)];
+  for (const u of all) { Object.assign(u, { did: [], hits: 0, was: u.hp }); rollInit(w, u); if (own(w, u).evade) give(w, u, 'guard', { n: 1 }); }
   sortOrder(w);
   say(w, '', 'A fight begins!', { tone: 'fight', fx: { k: 'fight' } });
   begin(w, w.order[0]);
@@ -540,46 +700,80 @@ function begin(w, id) {
   w.turn = id;
   const u = w.units.find((x) => x.id === id);
   if (!u) return;
-  for (const [c, r] of Object.entries(u.ends)) if (w.round >= r) relieve(w, u, c);
-  const stuck = u.conditions.some((c) => R.CONDITIONS[c]?.speed0);
-  Object.assign(u, { steps: stuck || u.hp === 0 ? 0 : u.speed, act: helpless(u) ? 0 : 1, dodge: false, dashed: false });
+  const stuck = u.conditions.some((c) => R.CONDITIONS[c]?.speed0), g = own(w, u);
+  const quick = (fxOf(u, 'quick') ? 2 : 1) / (fxOf(u, 'slow') ? 2 : 1), more = allOf(u, 'again').reduce((s, f) => s + Math.max(1, f.n), 0);
+  const lost = spendFx(u, 'lose');
+  Object.assign(u, { steps: stuck || u.hp === 0 ? 0 : Math.floor(u.speed * quick), act: helpless(u) || lost ? 0 : 1 + more, dodge: false, dashed: false, did: [], went: 0 });
+  u.fx = u.fx.filter((f) => f.k !== 'again');
+  if (lost) say(w, u.name, 'is still getting over it.', { tone: 'miss' });
+  // A friend who stops the bleeding saves a life.
+  if (u.kind === 'hero' && u.hp === 0 && near(w, u).some((x) => own(w, x).firstaid)) w.sheets[u.charId].death = { pass: 3, fail: 0 };
+  if (u.hp > 0) {
+    const heal = (g.regen || 0) + allOf(u, 'regen').reduce((s, f) => s + +f.v, 0);
+    if (heal && u.hp < u.max) mend(w, u, heal);
+  }
+  if (foeOf(u)) {
+    const burns = [...allOf(u, 'burn').map((f) => f.v), ...ours(w).filter((x) => far(x, u) <= 1).flatMap((x) => allOf(x, 'aurafire').map((f) => f.v))].filter(Boolean);
+    if (burns.length) hurt(w, u, D.roll(burns.join('+')).total, 'burns and is hurt', {}, { type: 'fire' });
+  }
+}
+// Runs out at the end of the turn of whoever it is on.
+function endTurn(w, u) {
+  if (!alive(u)) return;
+  for (const c of Object.keys(u.ends)) { u.ends[c] -= 1; if (u.ends[c] <= 0) relieve(w, u, c); }
+  const over = [];
+  for (const f of u.fx || []) if (f.r) { f.r -= 1; if (!f.r) over.push(f); }
+  u.fx = (u.fx || []).filter((f) => !over.includes(f));
+  if (u.kind === 'pet' && u.left) { u.left -= 1; if (!u.left) { u.out = true; say(w, u.name, 'is gone again.', { tone: 'miss' }); } }
+  for (const f of over) if (f.k === 'doom') { say(w, u.name, 'feels it all at once.', { tone: 'cast' }); hurt(w, u, D.roll(f.v).total, '', {}, { by: w.units.find((x) => x.id === f.by) }); }
 }
 export function nextTurn(w) {
   if (w.mode !== 'fight') return;
-  const heroes = w.units.filter((u) => u.kind === 'hero');
+  const now = w.units.find((x) => x.id === w.turn);
+  if (now) { const was = w.turn; w.turn = null; endTurn(w, now); if (w.mode !== 'fight') return; w.turn = was; }
+  const heroes = ours(w, true);
   if (heroes.length && heroes.every((u) => u.hp === 0 && (u.dead || w.sheets[u.charId]?.death.pass >= 3))) { calm(w); if (w.auto.rooms) wakeUp(w); else say(w, '', 'Everybody is down. The fight is lost, but the story can go on.', { tone: 'bad' }); return; }
   let i = w.order.indexOf(w.turn);
   for (let n = 0; n < w.order.length; n++) {
     i += 1;
-    if (i >= w.order.length) { i = 0; w.round += 1; }
+    if (i >= w.order.length) { i = 0; w.round += 1; for (const u of w.units) u.was = u.hp; }
     const u = w.units.find((x) => x.id === w.order[i]);
     if (u && alive(u) && !u.dead) { begin(w, u.id); return; }
   }
 }
-// With no dungeon master to save them, a beaten party wakes up where it came in.
-// Whoever beat them is behind a closed door again, and as strong as before.
-function wakeUp(w) {
-  const start = w.rooms[0], foes = w.units.filter((u) => u.kind === 'foe');
-  for (const u of foes) {
+// The party gets away. Whoever is left behind stays behind a closed door.
+function goBack(w, heal) {
+  const start = w.rooms[0];
+  for (const u of w.units.filter(foeOf)) {
     const room = roomOf(w, u);
     if (!room || room === start) { w.units = w.units.filter((x) => x !== u); continue; }
     room.seen = false;
     for (const d of w.doors) if (d.from === room.id || d.to === room.id) d.state = 'shut';
-    Object.assign(u, { hp: u.max, conditions: [], ends: {} });
+    Object.assign(u, { conditions: [], ends: {}, fx: [] }, heal ? { hp: u.max } : {});
   }
-  const party = w.units.filter((u) => u.kind === 'hero');
+  const party = w.units.filter((u) => !foeOf(u));
   for (const u of party) u.x = null;
-  for (const u of party) { Object.assign(u, freeNear(w, middle(start), 99) || middle(start)); R.rest(w.sheets[u.charId], true); Object.assign(w.sheets[u.charId], { resting: false, conditions: [] }); touchSheet(w, u); }
-  say(w, '', `The fight is lost. You wake up in ${start.name}, rested. Whoever beat you is still in there.`, { tone: 'bad' });
+  for (const u of party) {
+    Object.assign(u, freeNear(w, middle(start), 99) || middle(start));
+    if (heal && u.kind === 'hero') { R.rest(w.sheets[u.charId], true); Object.assign(w.sheets[u.charId], { resting: false, conditions: [] }); touchSheet(w, u); }
+  }
+  start.seen = true;
+}
+// With no dungeon master to save them, a beaten party wakes up where it came in.
+// Whoever beat them is as strong as before.
+function wakeUp(w) {
+  goBack(w, true);
+  for (const u of ours(w, true)) pack(w, u);
+  say(w, '', `The fight is lost. You wake up in ${w.rooms[0].name}, rested. Whoever beat you is still in there.`, { tone: 'bad' });
 }
 // XP for everyone in the room where an enemy fell. A doorway counts for both rooms,
 // and whoever's turn it is counts from anywhere, so a long shot is never for nothing.
 function reward(w, foe) {
   const g = grid(w);
   const rooms = (u) => { const d = g.doors.get(at(u.x, u.y)); return d ? [d.from, d.to] : [g.cells.get(at(u.x, u.y))?.room.id]; };
-  const here = rooms(foe).filter(Boolean);
+  const here = rooms(foe).filter(Boolean), turn = w.units.find((u) => u.id === w.turn);
   const party = w.units.filter((u) => u.kind === 'hero' && w.sheets[u.charId] && !u.dead);
-  const some = party.filter((u) => u.id === w.turn || rooms(u).some((r) => here.includes(r)));
+  const some = party.filter((u) => u.id === w.turn || u.id === turn?.by || rooms(u).some((r) => here.includes(r)));
   if (!some.length) return;
   const n = xpFor(foe.danger, foe.boss);
   for (const u of some) { const ch = w.sheets[u.charId]; ch.xp = Math.min(9999, ch.xp + n); touchSheet(w, u); }
@@ -587,16 +781,25 @@ function reward(w, foe) {
   const who = names.length === 1 ? names[0] : some.length === party.length ? 'Everyone' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   say(w, '', `${who} ${names.length > 1 && who !== 'Everyone' ? 'get' : 'gets'} ${n} XP.`, { tone: 'good', fx: { k: 'xp', x: foe.x, y: foe.y, n } });
 }
-// Ends the fight once one side is down.
+// An enemy that gives up counts the same as one that is beaten.
+function giveUp(w, u, how = 'gives up and leaves.') {
+  say(w, u.name, how, { tone: 'good', fx: { k: 'spot', x: u.x, y: u.y } });
+  defeated(w, u, null);
+}
+// Ends the fight once one side is down, or nobody is left who wants to fight.
 function settle(w) {
-  if (w.mode !== 'fight' || present(w).length) return;
+  if (w.mode !== 'fight') return;
+  const left = present(w);
+  if (left.length && left.every((u) => !u.boss && (fxOf(u, 'turn') || u.conditions.includes('Charmed')))) { for (const u of left) { say(w, u.name, 'has had enough of fighting and goes home.', { tone: 'good' }); u.out = true; reward(w, u); } } else if (left.length) return;
+  const heroes = ours(w);
   calm(w);
   say(w, '', 'The fight is won.', { tone: 'good', fx: { k: 'win' } });
   if (w.auto.rooms) for (const u of w.units) if (u.kind === 'hero' && u.hp === 0 && !u.dead) mend(w, u, 1);
+  for (const u of heroes) for (const dice of own(w, u).endheal) if (u.hp < u.max) mend(w, u, D.roll(dice).total);
   finish(w);
 }
 // A dungeon the app runs is over once its boss is beaten.
-export const cleared = (w) => w.rooms.some((r) => r.inside === 'boss' && r.seen) && !w.units.some((u) => u.kind === 'foe' && u.boss && alive(u));
+export const cleared = (w) => w.rooms.some((r) => r.inside === 'boss' && r.seen) && !w.units.some((u) => foeOf(u) && u.boss && alive(u));
 function finish(w) {
   if (!w.auto.rooms || w.done || w.mode === 'fight' || !cleared(w) || !w.units.some((u) => u.kind === 'hero')) return;
   w.done = true;
@@ -605,109 +808,496 @@ function finish(w) {
 }
 function calm(w) {
   Object.assign(w, { mode: 'explore', round: 0, turn: null, order: [] });
-  w.units = w.units.filter(alive);
-  for (const u of w.units) { for (const c of Object.keys(u.ends)) relieve(w, u, c); Object.assign(u, { init: null, steps: 0, act: 0, dodge: false }); }
+  // Summoned friends leave with the fight. Companions stay.
+  w.units = w.units.filter((u) => alive(u) && !(u.kind === 'pet' && u.left));
+  for (const u of w.units) { for (const c of Object.keys(u.ends)) relieve(w, u, c); Object.assign(u, { init: null, steps: 0, act: 0, dodge: false, fx: [], did: [], hits: 0 }); if (u.kind === 'pet') u.hp = u.max; }
+  for (const u of ours(w)) pack(w, u);
 }
 
 // Best of 2 or worst of 2 for an attack, from both sides.
 function edgeOf(w, a, b, base, ranged) {
-  const has = (u, ...c) => u.conditions.some((x) => c.includes(x));
+  const has = (u, ...c) => u.conditions.some((x) => c.includes(x)), A = own(w, a), B = own(w, b);
   let n = base;
   if (has(b, 'Blinded', 'Restrained', 'Paralyzed', 'Stunned', 'Unconscious') || (has(b, 'Prone') && !ranged) || b.hp === 0) n += 1;
   if (b.dodge || has(b, 'Invisible') || (has(b, 'Prone') && ranged)) n -= 1;
-  if (ranged && w.units.some((u) => upright(u) && u.kind !== a.kind && far(u, a) === 1 && !helpless(u))) n -= 1;
-  return Math.sign(n);
+  if (ranged && !A.pointblank && w.units.some((u) => upright(u) && foeOf(u) !== foeOf(a) && far(u, a) === 1 && !helpless(u))) n -= 1;
+  if (fxOf(b, 'open') || fxOf(b, 'exposed')) n += 1;
+  if (fxOf(a, 'weak')) n -= 1;
+  if (fxOf(b, 'veil') || (b.kind === 'hero' && ((ranged && (B.veilshot || shared(w, b, 'auraveil'))) || (B.stillveil && u0(b)) || (B.guardback && w.units.filter((x) => foeOf(x) && upright(x) && far(x, b) <= 1).length > 1)))) n -= 1;
+  const bait = fxOf(a, 'taunt');
+  if (bait && bait.by !== b.id) n -= 1;
+  if (a.kind === 'hero') {
+    if (!a.hits && A.open) n += 1;
+    if (A.low && a.hp * 2 <= a.max) n += 1;
+    if (A.markhold && allOf(b, 'mark').some((f) => f.by === a.id)) n += 1;
+  }
+  return n;
 }
+const u0 = (u) => u.steps >= u.speed;
 const plus = (dice, n) => (n ? `${dice}${n < 0 ? '-' : '+'}${Math.abs(n)}` : dice);
-function swing(w, a, b, { name, aim, mode = 0, dice, type = 'damage', ranged, hue }) {
-  const r = D.d20(aim, edgeOf(w, a, b, mode, ranged));
-  const hit = r.natural === 20 || (r.natural !== 1 && r.total >= b.ac);
-  const crit = r.natural === 20 || (hit && far(a, b) <= 1 && b.conditions.some((c) => ['Paralyzed', 'Unconscious'].includes(c)));
-  say(w, a.name, `${name} at ${b.name}: ${crit ? 'critical hit!' : hit ? 'hit!' : 'miss.'}`, { roll: { ...r, label: name }, tone: hit ? 'hit' : 'miss', fx: { k: hit ? (ranged ? 'shot' : 'slash') : 'miss', x: b.x, y: b.y, from: [a.x, a.y], hue } });
-  if (!hit || !dice) return hit;
-  const dmg = D.roll(dice, { crit });
-  say(w, a.name, `${dmg.total} ${type}.`, { roll: { ...dmg, label: `${name} damage` }, tone: 'dice' });
-  hurt(w, b, dmg.total);
+// Armor as it is right now, with help from friends and damage done to it.
+export function armorOf(w, u) {
+  const g = own(w, u);
+  return u.ac - allOf(u, 'soft').reduce((s, f) => s + +f.v, 0) + shared(w, u, 'auraac') + (g.duel && present(w).length === 1 ? g.duel : 0);
+}
+// One attack. "weapon" is for blows and shots, not spells.
+function swing(w, a, b, { name, aim, mode = 0, dice, type = 'damage', ranged, hue, weapon = false, magic = false, fist = false, after = null }) {
+  const A = own(w, a), B = own(w, b), hero = a.kind === 'hero', hidden = a.conditions.includes('Invisible'), side = hidden && hero ? 1 : 0;
+  const lucky = fxOf(a, 'aim') ? 1 : 0, edge = edgeOf(w, a, b, mode + lucky, ranged) + side, sure = fxOf(a, 'sure'), wasClose = far(a, b) <= 1;
+  if (lucky) spendFx(a, 'aim');
+  if (sure) spendFx(a, 'sure');
+  const add = Math.max(0, ...joined(w, a, 'aurahit').filter((x) => !/d/.test(x)).map(Number));
+  const ac = armorOf(w, b), lands = (r) => r.natural === 20 || (r.natural !== 1 && r.total >= ac);
+  let r = tryFor(w, a, aim + add, edge, (x) => sure || lands(x)), hit = !!sure || lands(r);
+  if (!hit && hero) {
+    const x = react(w, a, ['miss']);
+    if (x?.does === 'hit') hit = true;
+    else if (x) { r = D.d20(aim + add, Math.sign(edge)); hit = lands(r); }
+    else if (magic && spendFx(a, 'seek')) { r = D.d20(aim + add, Math.sign(edge)); hit = lands(r); }
+  }
+  let crit = hit && (r.natural === 20 || (wasClose && b.conditions.some((c) => ['Paralyzed', 'Unconscious'].includes(c))) || !!fxOf(a, 'critnext') || !!fxOf(b, 'critnext') || (hidden && A.surprise > 0));
+  let blocked = 0, why = '';
+  if (hit && spendFx(b, 'guard')) { hit = false; why = `${b.name} is not where the attack lands.`; }
+  if (hit && b.kind === 'hero') {
+    const x = react(w, b, [ranged ? 'shot' : 'melee', 'hit']);
+    if (x?.does === 'miss') hit = false;
+    else if (x?.does === 'block') { blocked = D.roll(x.a.dmg).total; why = `${b.name} blocks ${blocked}.`; }
+    else if (x?.does === 'thorn') after = [after, () => hurt(w, a, D.roll(x.a.dmg).total)].filter(Boolean);
+    if (hit) for (const f of near(w, b)) if (react(w, f, ranged ? ['allyshot', 'allyhit'] : ['allyhit'])) { hit = false; break; }
+  }
+  if (!hit) crit = false;
+  if (crit && b.kind === 'hero') { const armored = w.sheets[b.charId].items.some((i) => i.kind === 'armor' && i.equipped); if (B.nocrit || (B.nocritarmor && armored) || react(w, b, ['crit'])) crit = false; }
+  if (hit) for (const u of [a, b]) spendFx(u, 'critnext');
+  a.hits = (a.hits || 0) + (hit ? 1 : 0);
+  say(w, a.name, `${name} at ${b.name}: ${crit ? 'critical hit!' : hit ? 'hit!' : 'miss.'}${why ? ` ${why}` : ''}`, { roll: { ...r, label: name }, tone: hit ? 'hit' : 'miss', fx: { k: hit ? (ranged ? 'shot' : 'slash') : 'miss', x: b.x, y: b.y, from: [a.x, a.y], hue } });
+  if (hidden && !(magic && A.quietcast)) relieve(w, a, 'Invisible');
+  const veil = fxOf(a, 'sanct');
+  if (veil) drop(a, veil);
+  if (!hit) {
+    if (weapon && !ranged) for (const x of A.misshurt) hurt(w, b, D.roll(x).total, '', {}, { by: a });
+    if (!ranged && B.counter && upright(b) && !helpless(b) && !b.did.includes('counter') && far(a, b) <= 1 && alive(a)) { b.did.push('counter'); const x = R.derive(w.sheets[b.charId]).attacks.find((q) => q.style !== 'ranged'); swing(w, b, a, { name: `${x.name}, striking back`, aim: x.hit, mode: x.mode, dice: plus(x.dice, x.mod), hue: 190, weapon: true }); }
+    return false;
+  }
+  // Everything that adds dice to this hit.
+  const more = [];
+  if (hero) {
+    const friend = w.units.some((x) => x !== a && !foeOf(x) && upright(x) && far(x, b) <= 1);
+    if (weapon) {
+      more.push(...A.hit, ...(ranged ? A.shot : []), ...allOf(a, 'each').map((f) => f.v), ...joined(w, a, 'aurahit').filter((x) => /d/.test(x)).slice(0, 1));
+      if (a.hits === 1) more.push(...A.first);
+      if (A.sneak[0] && !a.did.includes('sneak') && (Math.sign(edge) > 0 || friend)) { a.did.push('sneak'); more.push(A.sneak[0]); }
+      if ((a.went || 0) >= 4) more.push(...A.charge);
+    }
+    if (A.prey[0] && !w.units.some((x) => allOf(x, 'mark').some((f) => f.by === a.id && f.n === 9))) give(w, b, 'mark', { v: A.prey[0], n: 9, by: a.id });
+    more.push(...allOf(b, 'mark').filter((f) => f.by === a.id).map((f) => f.v));
+    for (const f of [...allOf(a, 'next'), ...allOf(a, 'payback')]) { more.push(f.v); drop(a, f); }
+  }
+  if (!foeOf(a)) for (const f of allOf(b, 'focus').filter((x) => x.by !== a.id)) { more.push(f.v); drop(b, f); }
+  const all = [dice, ...more].filter(Boolean).join('+');
+  let dealt = 0;
+  if (all) {
+    const dmg = D.roll(all, { crit }), total = Math.max(0, Math.floor(dmg.total / (fxOf(a, 'feeble') ? 2 : 1)) - blocked);
+    say(w, a.name, `${total} ${type}.`, { roll: { ...dmg, label: `${name} damage` }, tone: 'dice' });
+    dealt = hurt(w, b, total, '', {}, { by: a, melee: !ranged, ranged, type });
+  }
+  for (const f of [after].flat().filter(Boolean)) if (alive(b)) f(true);
+  if (hero && w.sheets[a.charId]) {
+    const ch = w.sheets[a.charId], drain = spendFx(a, 'drain');
+    const heal = (weapon && !ranged ? A.leech || 0 : 0) + (drain ? dealt : 0);
+    if (heal) { const to = A.leechall ? near(w, a, 6).filter((x) => x.hp < x.max).sort((x, y) => x.hp / x.max - y.hp / y.max)[0] || a : a; if (to.hp < to.max) mend(w, to, Math.min(heal, to.max - to.hp)); }
+    if (r.natural === 20) for (const x of A.critheal) { const to = ours(w).filter((q) => q !== a && q.hp < q.max)[0]; if (to) mend(w, to, D.roll(x).total); }
+    if (A.pick && !fxOf(b, 'picked')) { give(w, b, 'picked'); ch.coins.silver += 2 * (b.danger || 1); touchSheet(w, a); say(w, a.name, `takes ${2 * (b.danger || 1)} silver along.`, { tone: 'good' }); }
+    if (alive(b)) {
+      if (weapon && A.soften && allOf(b, 'soft').reduce((s, f) => s + +f.v, 0) < 3) give(w, b, 'soft', { v: allOf(b, 'soft').reduce((s, f) => s + +f.v, 0) + 1 });
+      if (A.focus[0]) give(w, b, 'focus', { v: A.focus[0], by: a.id });
+      if (fist && A.knock) shove(w, a, b, 1);
+      const f = weapon && fxOf(a, 'rider');
+      if (f) { drop(a, f); const [k, v, id] = f.v.split(':'), x = ABILITIES.get(id), p = powerOf(x); if (!p.save || !resist(w, b, p.save, R.abilityDC(R.derive(ch), { ...x, save: p.save }), true)) suffer(w, a, b, x, [k, v]); }
+    }
+    const wide = fxOf(a, 'burstnext');
+    if (wide) { drop(a, wide); for (const x of present(w).filter((q) => q !== b && far(q, b) <= 1)) hurt(w, x, D.roll(wide.v).total, '', {}, { by: a }); }
+    if (weapon && !ranged && A.sweep && w.mode === 'fight') { const x = present(w).find((q) => q !== b && far(q, b) <= 1 && far(q, a) <= 2); if (x) hurt(w, x, Math.max(1, Math.floor(dealt / 2)), '', {}, { by: a }); }
+  }
   return true;
 }
 
 // ---------- Abilities ----------
 
-const AREA = /(\d+) ?ft (?:wide )?(?:circle|sphere|cone|line|dome|burst|radius|square|cube|wave)|every (?:enemy|creature|one)|everyone|everything|each (?:enemy|creature)|all (?:enemies|creatures)|creatures (?:in|near|around)|enemies (?:in|near|around)|whole /i;
-const HARM = [['Prone', /prone|off (its|their) feet|topple|trips?\b/i], ['Blinded', /blind/i], ['Frightened', /frighten|terrif/i], ['Charmed', /charm/i], ['Paralyzed', /paraly/i], ['Poisoned', /poisoned|sick/i], ['Restrained', /restrain|pins?\b|tangle|root(s|ed)\b/i], ['Stunned', /stun|cannot act|loses its (next )?turn/i], ['Grappled', /grab|grappl|holds? (it|them)/i]];
+const HARM = [['Prone', /prone|off (its|their) feet|topple|trips?\b/i], ['Blinded', /blind/i], ['Frightened', /frighten|terrif/i], ['Paralyzed', /paraly/i], ['Restrained', /restrain|pins?\b|tangle|root(s|ed)\b/i], ['Stunned', /stun/i]];
+const isSpell = (a) => a.path.disc.key === 'mag';
 // What an ability needs from the player before it can be used on the map.
-export function aimOf(a) {
-  const ft = +(a.text.match(/(?:within|up to|from) (\d+) ft/i)?.[1] || 0);
-  const wide = +(a.text.match(/(\d+) ?ft (?:wide )?(?:circle|sphere|dome|burst|radius|cone)/i)?.[1] || 0);
-  const area = AREA.test(a.text);
-  const beside = /beside you|next to you|around you|near you|you can reach/i.test(a.text);
-  if (a.heal) return /yourself/i.test(a.text) && !/ally|creature|anyone/i.test(a.text) ? { at: 'self' } : area || /party|allies|any creatures/i.test(a.text) ? { at: 'party' } : { at: 'friend', range: ft ? ft / 5 : 6 };
-  if (a.temp && !a.dmg) return /ally|creature you/i.test(a.text) ? { at: 'friend', range: 6 } : { at: 'self' };
-  if (a.atk) return area && beside ? { at: 'burst', radius: 1 } : { at: 'foe', range: a.atk === 'melee' || a.atk === 'unarmed' ? 1 : ft ? ft / 5 : REACH };
-  if (a.save) {
-    if (area && beside) return { at: 'burst', radius: wide ? Math.min(6, Math.max(1, Math.round(wide / 10))) : 2 };
-    if (area) return { at: 'spot', range: ft ? ft / 5 : REACH, radius: wide ? Math.min(6, Math.max(1, Math.round(wide / 10))) : 2 };
-    return { at: 'foe', range: ft ? ft / 5 : /touch|punch|kick|bite|push|hold|grab/i.test(a.text) ? 1 : REACH };
+export function aimOf(a, w = null, u = null) {
+  const p = powerOf(a), aim = { ...(p.aim || { at: 'self' }) };
+  if (w && u) {
+    const g = own(w, u);
+    if (aim.range === 1) aim.range += g.reach ? 1 : 0;
+    if (isSpell(a) && g.farcast && aim.range > 1) aim.range *= 2;
+    if (isSpell(a) && aim.radius && allOf(u, 'shape').some((f) => f.v === 'wide')) aim.radius = Math.min(6, aim.radius * 2);
   }
-  return { at: 'self' };
+  return aim;
 }
 const hueOf = (type) => ({ fire: 30, cold: 210, lightning: 260, thunder: 250, poison: 130, acid: 110, necrotic: 300, dark: 300, radiant: 85, psychic: 330, force: 280, water: 220, blood: 10 }[type] ?? 45);
+const NEEDS_MASTER = 'That needs a dungeon master. It costs you nothing.';
+const FOLK = ['People', 'Raiders', 'Demons', 'Giants and dragons'];
+const kindOf = (u) => enemy(u.ref)?.kind || '';
+// Which enemies an ability can work on, and what to say about the others.
+const ONLY = {
+  folk: [(u) => FOLK.includes(kindOf(u)), 'That only works on somebody who understands you.'], beast: [(u) => kindOf(u) === 'Beasts', 'That only works on beasts.'], undead: [(u) => kindOf(u) === 'Undead', 'That only works on the undead.'], magic: [(u) => ['Undead', 'Magic', 'Demons'].includes(kindOf(u)), 'That only works on undead and magical creatures.'],
+  low: [(u) => u.hp * 2 < u.max, 'They must be below half health.'], hurt: [(u) => u.hp < u.max, 'They must be wounded first.'], small: [(u) => u.danger <= 3 && !u.boss, 'They are too strong for that.'], scared: [(u) => u.conditions.includes('Frightened'), 'They must be frightened first.'],
+  held: [(u) => u.conditions.some((c) => ['Prone', 'Restrained', 'Grappled', 'Paralyzed', 'Stunned', 'Unconscious'].includes(c)), 'They must be held, down or helpless first.'],
+};
+// Only worth anything while there is a fight.
+const FIGHT = ['act', 'steps', 'again', 'guard', 'exposed', 'rewind', 'escape', 'swings', 'taunt', 'surf'];
+const LOOK = ['scout', 'search', 'unlock', 'trapoff', 'trapfoe'];
 
-function useAbility(w, u, a, target, spot) {
-  const ch = w.sheets[u.charId];
-  if (!ch.owned.includes(a.id)) return 'You have not learned that.';
-  const free = a.mp || a.uses ? false : !(a.atk || a.dmg || a.heal || a.save);
-  if (free) return 'That is always on.';
-  if (!R.canUse(ch, a)) return ch.mp < (a.mp || 0) ? 'Not enough magic.' : 'You have used that up. Rest to get it back.';
-  const aim = aimOf(a);
-  const d = R.derive(ch);
-  const g = grid(w);
-  const others = w.units.filter((x) => alive(x) && x !== u && shown(w, x));
-  let who = [];
-  if (aim.at === 'foe' || aim.at === 'friend') {
-    if (!target || !alive(target)) return 'Choose a target.';
-    if (far(u, target) > aim.range) return 'That is too far away.';
-    if (!sees(w, u, target, g)) return 'You cannot see them from here.';
-    who = [target];
-  } else if (aim.at === 'spot') {
-    if (!spot) return 'Choose where.';
-    if (far(u, spot) > aim.range) return 'That is too far away.';
-    if (!sees(w, u, spot, g)) return 'You cannot see that spot from here.';
-    who = others.filter((x) => x.kind === 'foe' && x.hp > 0 && far(x, spot) <= aim.radius && sees(w, spot, x, g));
-  } else if (aim.at === 'burst') who = others.filter((x) => x.kind === 'foe' && x.hp > 0 && far(x, u) <= aim.radius && sees(w, u, x, g));
-  else if (aim.at === 'party') who = w.units.filter((x) => x.kind === 'hero' && !x.dead);
-  else who = [u];
-  if (['spot', 'burst'].includes(aim.at) && !who.length) return 'There is nobody to hit there.';
-  R.spend(ch, a);
+// Moves somebody straight away from a spot, or straight toward it, as far as the floor goes.
+function shove(w, from, b, n) {
+  if (fxOf(b, 'firm') || !alive(b)) return;
+  const g = grid(w), path = [[b.x, b.y]], away = Math.sign(n), dx = Math.sign(b.x - from.x) * away, dy = Math.sign(b.y - from.y) * away;
+  let [x, y] = [b.x, b.y];
+  for (let i = 0; i < Math.abs(n); i++) {
+    if (n < 0 && far(from, { x, y }) <= 1) break;
+    const next = [[x + dx, y + dy], [x + dx, y], [x, y + dy]].find(([p, q]) => (p !== x || q !== y) && open(g, p, q) && !unitAt(w, p, q));
+    if (!next) break;
+    [x, y] = next;
+    path.push(next);
+  }
+  if (path.length < 2) return;
+  Object.assign(b, { x, y });
+  say(w, b.name, '', { tone: 'move', fx: { k: 'move', id: b.id, path } });
+}
+function jump(w, u, x, y) {
+  const path = [[u.x, u.y], [x, y]];
+  Object.assign(u, { x, y });
+  say(w, u.name, '', { tone: 'move', fx: { k: 'move', id: u.id, path } });
+}
+const HOLDS = { prone: 'Prone', blind: 'Blinded', fright: 'Frightened', charm: 'Charmed', para: 'Paralyzed', poison: 'Poisoned', hold: 'Restrained', grab: 'Grappled', stun: 'Stunned', sleep: 'Unconscious' };
+const SAID = { Unconscious: 'falls asleep', Charmed: 'does not want to fight', Prone: 'falls over', Restrained: 'is held in place', Grappled: 'is held in place' };
+
+// One effect on an enemy.
+function suffer(w, u, x, a, [k, v, ...rest]) {
+  if (!alive(x) || x.hp <= 0) return;
+  const A = own(w, u), n = +v || 0, by = u.id;
+  if (HOLDS[k]) {
+    if (x.boss && k === 'charm') { afflict(w, x, 'Stunned', 1) && say(w, x.name, 'hesitates.', { tone: 'cast' }); return; }
+    const turns = { stun: 1, para: 1, sleep: 4 }[k] || 2;
+    if (afflict(w, x, HOLDS[k], (n || turns) + (['hold', 'grab', 'prone'].includes(k) && A.hold ? 1 : 0))) say(w, x.name, `${SAID[HOLDS[k]] || `is ${HOLDS[k].toLowerCase()}`}.`, { tone: 'cast' });
+    return;
+  }
+  if (['yield', 'pay', 'turn'].includes(k) && x.boss && k !== 'pay') { if (afflict(w, x, 'Stunned', 1)) say(w, x.name, 'hesitates, but only for a moment.', { tone: 'cast' }); return; }
+  const dice = rest[0];
+  ({
+    push: () => shove(w, u, x, n + (A.shove ? 2 : 0)), pull: () => shove(w, u, x, -n),
+    yield: () => giveUp(w, x), pay: () => { const ch = w.sheets[u.charId], cost = 10 * x.danger * (x.boss ? 5 : 1); if (!R.pay(ch, cost)) { say(w, x.name, `wants ${cost} silver, and you do not have it.`, { tone: 'miss' }); return; } touchSheet(w, u); giveUp(w, x, `takes ${cost} silver and leaves.`); },
+    turn: () => { give(w, x, 'turn', { r: n, by }); say(w, x.name, 'turns on its own side.', { tone: 'cast' }); settle(w); },
+    taunt: () => give(w, x, 'taunt', { r: n, by }), weak: () => give(w, x, 'weak', { r: n, by }), open: () => give(w, x, 'open', { r: n, by }), slow: () => give(w, x, 'slow', { r: n, by }), mute: () => give(w, x, 'mute', { r: n, by }), feeble: () => give(w, x, 'feeble', { r: n, by }),
+    gone: () => { give(w, x, 'gone', { r: n, by }); say(w, x.name, 'is gone for a moment.', { tone: 'cast' }); },
+    soft: () => { give(w, x, 'soft', { v: Math.min(5, n + allOf(x, 'soft').reduce((s, f) => s + +f.v, 0)) }); say(w, x.name, `loses ${n} armor.`, { tone: 'cast' }); },
+    lore: () => { give(w, x, 'known'); say(w, x.name, studied(w, x), { tone: 'good' }); }, talkup: () => give(w, x, 'talkup', { v: n }), critnext: () => give(w, x, 'critnext', { n: 1 }),
+    burn: () => give(w, x, 'burn', { v: dice || a.dmg, r: n, by }), mark: () => give(w, x, 'mark', { v: a.dmg, by }), slowly: () => give(w, x, 'doom', { v: a.dmg, r: 3, by }),
+    dmg: () => { if (v) hurt(w, x, D.roll(v).total, '', {}, { by: u }); }, echo: () => (u.last ? hurt(w, x, u.last, '', {}, { by: u }) : 0),
+    steal: () => pinch(w, u, x), swingall: () => { const b = R.derive(w.sheets[u.charId]).attacks.map((q, i) => ({ ...q, i })).filter((q) => q.style !== 'ranged').sort((p, q) => q.hit + q.mod - p.hit - p.mod)[0]; swing(w, u, x, { name: b.name, aim: b.hit, mode: b.mode, dice: plus(b.dice, b.mod), hue: 190, weapon: true, fist: b.style === 'unarmed' }); },
+    cure: () => { x.fx = x.fx.filter((f) => !['each', 'regen'].includes(f.k)); },
+  }[k] || (() => {}))();
+}
+// What a hero who knows about monsters can tell about one.
+export function studied(w, x) {
+  const e = enemy(x.ref), low = e && Object.entries(e.resists).sort((p, q) => p[1] - q[1])[0][0];
+  const long = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' }[low];
+  return `${x.hp} of ${x.max} health, armor ${armorOf(w, x)}${long ? `, worst at resisting with ${long}` : ''}.`;
+}
+// Can this hero see an enemy's numbers?
+export const knows = (w, u, x) => !!fxOf(x, 'known') || (u?.kind === 'hero' && !!own(w, u).lore);
+
+const WEALTH = [15, 30, 60, 120, 250];
+function pocket(w, u, text) {
+  const ch = w.sheets[u.charId], things = [];
+  for (const [, n, c] of text.matchAll(/(\d+) (gold|silver|copper)/g)) ch.coins[c] = Math.min(9999999, ch.coins[c] + +n);
+  for (const s of text.replace(/(\d+) (gold|silver|copper)/g, '').replace(/\.$/, '').split(/, | and (?=[a-z]* ?[a-zA-Z])/).map((x) => x.trim()).filter((x) => x.length > 2)) things.push(s);
+  for (const s of things) if (ch.items.length < 200) ch.items.push(cleanItem({ id: newId(), name: s[0].toUpperCase() + s.slice(1), kind: 'other' }));
   touchSheet(w, u);
-  const hue = a.dmgType ? hueOf(a.dmgType) : a.path.hue;
-  const fx = { k: a.heal ? 'bless' : ['spot', 'burst'].includes(aim.at) ? 'blast' : 'cast', x: (spot || who[0]).x, y: (spot || who[0]).y, from: [u.x, u.y], r: aim.radius || 0, hue };
-  say(w, u.name, `uses ${a.name}. ${a.text}`, { tone: 'cast', fx });
-  if (a.heal) {
-    const r = D.roll(a.heal);
-    say(w, u.name, `${a.name}: ${r.total} healing.`, { roll: { ...r, label: a.name }, tone: 'dice' });
-    for (const x of who) mend(w, x, r.total);
-  } else if (a.atk) for (const x of who) swing(w, u, x, { name: a.name, aim: d.attackMods[a.atk] + d.prof, mode: d.attackMode, dice: a.dmg, type: a.dmgType, ranged: aim.range > 1, hue });
-  else if (a.save) {
-    const dc = R.abilityDC(d, a);
-    const r = a.dmg && D.roll(a.dmg);
-    if (r) say(w, u.name, `${a.name}: ${r.total} ${a.dmgType}. Resist with ${dc} or more.`, { roll: { ...r, label: a.name }, tone: 'dice' });
-    const harm = HARM.find(([, re]) => re.test(a.text))?.[0];
-    for (const x of who) {
-      const s = resist(w, x, a.save, dc);
-      if (r) hurt(w, x, s ? Math.floor(r.total / 2) : r.total);
-      if (!s && harm && upright(x)) { afflict(w, x, harm); say(w, x.name, `is ${harm.toLowerCase()}.`, { tone: 'cast' }); }
-    }
-  } else if (a.dmg) { const r = D.roll(a.dmg); say(w, u.name, `${a.name}: ${r.total} ${a.dmgType === 'bonus' ? 'extra' : a.dmgType || ''}.`, { roll: { ...r, label: a.name }, tone: 'dice' }); }
+}
+function pinch(w, u, x) {
+  if (fxOf(x, 'robbed')) return false;
+  give(w, x, 'robbed');
+  const n = x.danger * (5 + D.die(6));
+  const found = D.die(4) === 1 ? `${n} silver and a healing potion (2d4+2)` : `${n} silver`;
+  pocket(w, u, found);
+  say(w, u.name, `takes ${found} from ${x.name}.`, { tone: 'good', fx: { k: 'loot', x: u.x, y: u.y } });
+  return true;
+}
+function potion(w, u, dice) {
+  const ch = w.sheets[u.charId], many = own(w, u).doublebrew ? 2 : 1;
+  for (let i = 0; i < many; i++) if (ch.items.length < 200) ch.items.push(cleanItem({ id: newId(), name: `Healing potion (${dice})`, kind: 'other' }));
+  touchSheet(w, u);
+  say(w, u.name, `has ${many > 1 ? 'two new healing potions' : 'a new healing potion'}.`, { tone: 'good' });
+}
+
+// One effect on the hero who uses it, or on a friend.
+function help(w, u, x, a, [k, v, ...rest]) {
+  if (!alive(x)) return;
+  const n = +v || 0, dice = rest[0], ch = w.sheets[x.charId], by = u.id, last = (d = 1) => ({ r: n || d, by });
+  ({
+    each: () => give(w, x, 'each', { v: dice || a.dmg, ...last() }), next: () => give(w, x, 'next', { v: v || a.dmg, n: 1, by }), halve: () => give(w, x, 'halve', last()), aim: () => give(w, x, 'aim', { n: n || 1 }), exposed: () => give(w, x, 'exposed', last()), sure: () => give(w, x, 'sure', { n: 1 }), critnext: () => give(w, x, 'critnext', { n: 1 }), lose: () => give(w, x, 'lose', { n: 1 }),
+    veil: () => give(w, x, 'veil', last()), guard: () => give(w, x, 'guard', { n: n || 1 }), quick: () => { give(w, x, 'quick', last()); if (w.turn === x.id) x.steps += x.speed; }, act: () => { x.act += n || 1; }, steps: () => { x.steps += x.speed * (n || 1); }, swings: () => give(w, x, 'swings', last()),
+    shake: () => { for (const c of [...x.conditions]) if (c !== 'Invisible') relieve(w, x, c); x.fx = (x.fx || []).filter((f) => !['weak', 'soft', 'burn', 'slow', 'doom'].includes(f.k)); }, calmed: () => { for (const c of ['Frightened', 'Charmed']) if (x.conditions.includes(c)) relieve(w, x, c); },
+    live: () => give(w, x, 'live', { n: 1 }), again: () => (x === u && w.turn === x.id ? (x.act += 1) : give(w, x, 'again', { n: 1 })), ambush: () => give(w, x, 'early', { n: 1 }), rewind: () => { if (x.was > x.hp) mend(w, x, x.was - x.hp); }, luck: () => give(w, x, 'luck', { n: n || 1 }), surf: () => give(w, x, 'surf', { n: n || 1 }),
+    proof: () => give(w, x, 'proof', { v }), firm: () => give(w, x, 'firm'), rubble: () => give(w, x, 'rubble'), mirror: () => give(w, x, 'mirror', { n: 1 }), sanctuary: () => give(w, x, 'sanct', { r: 10 }), burstnext: () => give(w, x, 'burstnext', { v: a.dmg }), rider: () => give(w, x, 'rider', { v: [v, dice, a.id].join(':') }), drain: () => give(w, x, 'drain', { n: 1 }),
+    temp: () => { if (v) { ch.temp = Math.max(ch.temp, n); touchSheet(w, x); } else if (x !== u) { ch.temp = Math.max(ch.temp, a.temp); touchSheet(w, x); } }, heal: () => mend(w, x, D.roll(v).total), regen: () => give(w, x, 'regen', { v: n, r: +dice || 5, by }), thorns: () => give(w, x, 'thorns', { v: a.dmg, r: n }), aurafire: () => give(w, x, 'aurafire', { v: dice, r: n }),
+    invis: () => { afflict(w, x, 'Invisible', 30); }, mp: () => { ch.mp = Math.min(R.derive(ch).maxMp, ch.mp + n); touchSheet(w, x); }, refresh: () => { const id = Object.keys(ch.uses).find((q) => q !== a.id); if (id) { delete ch.uses[id]; touchSheet(w, x); say(w, x.name, `can use ${ABILITIES.get(id)?.name || 'an ability'} again.`, { tone: 'good' }); } },
+    share: () => { const some = Math.min(20, x.max - x.hp, u.hp - 1); if (some > 0) { mend(w, x, some); R.damage(w.sheets[u.charId], some); touchSheet(w, u); } },
+    fetch: () => { const c = freeNear(w, u, 3); if (c && far(x, u) > 1) jump(w, x, c.x, c.y); }, gather: () => { const c = x !== u && far(x, u) > 2 && freeNear(w, u, 6); if (c) jump(w, x, c.x, c.y); }, swap: () => { const c = { x: x.x, y: x.y }; jump(w, x, u.x, u.y); jump(w, u, c.x, c.y); },
+    shape: () => give(w, x, 'shape', { v }), rest: () => { rested(w, [x], false); }, dmgself: () => { ch.hp = 1; touchSheet(w, x); },
+    loot: () => { const found = loot(power(w).tier, v === 'rich'); pocket(w, x, found); say(w, x.name, `has something of worth: ${found}`, { tone: 'good', fx: { k: 'loot', x: x.x, y: x.y } }); }, gold: () => { const some = WEALTH[power(w).tier - 1]; pocket(w, x, `${some} silver`); say(w, x.name, `makes ${some} silver.`, { tone: 'good' }); }, potion: () => potion(w, x, v),
+    pet: () => { const kind = petOf([v, ...rest].join(':')); for (let i = 0; i < kind.many; i++) addPet(w, u, kind, 10); say(w, u.name, 'is not alone any more.', { tone: 'good' }); },
+    scout: () => scout(w, u, true), search: () => searchRoom(w, u, 99), unlock: () => { const l = locksNear(w, u); for (const d of l) d.state = 'shut'; say(w, u.name, `opens ${l.length > 1 ? 'every lock' : 'the lock'} here.`, { tone: 'good' }); },
+    trapoff: () => { const r = roomOf(w, u); if (r?.trap) { r.trap.found = r.trap.done = true; say(w, u.name, `makes a trap safe: ${r.trap.name}.`, { tone: 'good', fx: { k: 'spot', x: r.trap.x, y: r.trap.y } }); } },
+    trapfoe: () => { const t = roomOf(w, u)?.trap, foes = present(w); t.found = t.done = true; for (const f of foes) hurt(w, f, D.roll(t.dmg).total, '', {}, { by: u }); say(w, u.name, `turns the trap around: ${t.name}.`, { tone: 'good' }); },
+    escape: () => { calm(w); goBack(w, false); say(w, '', `The party gets away and is back in ${w.rooms[0].name}.`, { tone: 'good' }); },
+  }[k] || (() => {}))();
+}
+const locksNear = (w, u) => { const r = roomOf(w, u); return w.doors.filter((d) => d.state === 'locked' && !d.hidden && (!r || d.from === r.id || d.to === r.id)); };
+const doorsHere = (w, u) => { const r = roomOf(w, u); return w.doors.filter((d) => d.state !== 'open' && !d.hidden && (r ? d.from === r.id || d.to === r.id : far(d, u) <= 1)); };
+
+// Says what waits behind the doors of this room. The app builds the rooms it has to look into.
+function scout(w, u, all, doors = doorsHere(w, u)) {
+  for (const d of doors) {
+    if (!d.to && w.auto.rooms) { const p = nextRoom(w, d); if (p) { build(w, d, p); wayOn(w, p.room); } else { blocked(w, d); wayOn(w, u); continue; } }
+    const here = roomOf(w, u)?.id, room = w.rooms.find((r) => r.id === (d.to === here ? d.from : d.to));
+    d.heard = true;
+    if (!room) { say(w, u.name, 'wants to know what is behind a door. Only the dungeon master can say.', { tone: 'ask', fx: { k: 'spot', x: d.x, y: d.y } }); continue; }
+    const n = {}; for (const f of w.units.filter((x) => foeOf(x) && alive(x) && roomOf(w, x) === room)) n[f.base] = (n[f.base] || 0) + 1;
+    const foes = Object.entries(n).map(([k, v]) => (v > 1 ? `${v} × ${k}` : k)), chest = w.props.some((p) => p.k === 'chest' && !p.used && roomOf(w, p) === room);
+    d.note = [foes.join(' and ') || 'nobody', chest && 'a chest', room.trap && !room.trap.done && 'a trap'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    say(w, u.name, `knows what is behind the ${{ n: 'north', s: 'south', e: 'east', w: 'west' }[d.to === here ? BACK[d.dir] : d.dir]} door: ${d.note}.`, { tone: 'good', fx: { k: 'spot', x: d.x, y: d.y } });
+  }
+}
+// Finds what is hidden in the room somebody stands in. 99 finds everything.
+function searchRoom(w, u, roll) {
+  const r = roomOf(w, u);
+  let found = 0;
+  if (!r) return 0;
+  if (r.trap && !r.trap.found && roll >= r.trap.find) { found += 1; r.trap.found = true; say(w, u.name, `finds a trap: ${r.trap.name}.`, { tone: 'good', fx: { k: 'spot', x: r.trap.x, y: r.trap.y } }); }
+  if (r.secret && !r.secret.found && roll >= r.secret.dc) {
+    found += 1; r.secret.found = true;
+    const free = !unitAt(w, r.secret.x, r.secret.y) && !w.props.some((p) => p.x === r.secret.x && p.y === r.secret.y), c = free ? r.secret : freeNear(w, r.secret, 6);
+    if (c) { w.props.push({ id: newId(), k: 'chest', x: c.x, y: c.y, used: false, loot: r.secret.loot }); say(w, u.name, 'finds a hidden chest!', { tone: 'good', fx: { k: 'spot', x: c.x, y: c.y } }); }
+  }
+  for (const d of w.doors) if (d.hidden && (d.from === r.id || d.to === r.id) && roll >= 13) { found += 1; d.hidden = false; say(w, u.name, 'finds a secret door!', { tone: 'good', fx: { k: 'spot', x: d.x, y: d.y } }); }
+  return found;
+}
+// Walking in is enough for a hero with sharp eyes, or one who knows what is behind a door.
+function notice(w, u) {
+  const g = own(w, u), r = roomOf(w, u);
+  if (!r || r.eyes?.includes(u.id)) return;
+  (r.eyes ||= []).push(u.id);
+  if (g.trapsee && r.trap && !r.trap.found) { r.trap.found = true; say(w, u.name, `notices a trap: ${r.trap.name}.`, { tone: 'good', fx: { k: 'spot', x: r.trap.x, y: r.trap.y } }); }
+  if (g.find && (r.secret || r.trap || w.doors.some((d) => d.hidden))) searchRoom(w, u, g.find >= 99 ? 99 : R.derive(w.sheets[u.charId]).passive + g.find);
+  if (g.sense && w.mode !== 'fight') { const l = doorsHere(w, u).filter((d) => !d.heard && (d.to || w.auto.rooms)); if (l.length) scout(w, u, false, l); }
+}
+
+// Says why an ability would do nothing right now, so that it is never wasted.
+function wasted(w, u, p, who) {
+  const ks = p.fx.map(([k]) => k), only = (...l) => ks.length && ks.every((k) => l.includes(k));
+  if (w.mode !== 'fight' && ks.length && only(...FIGHT)) return 'Save that for a fight.';
+  if (w.mode === 'fight' && ks.includes('rest')) return 'You cannot rest during a fight.';
+  if (w.mode !== 'fight' && ks.includes('pet')) return 'They only stay for one fight, so call them when it starts.';
+  if (only('shake') && !who.some((x) => x.conditions.some((c) => c !== 'Invisible') || (x.fx || []).some((f) => ['weak', 'soft', 'burn', 'slow', 'doom'].includes(f.k)))) return 'There is nothing to cure.';
+  if (only('calmed') && !who.some((x) => x.conditions.some((c) => ['Frightened', 'Charmed'].includes(c)))) return 'Nobody is frightened or charmed.';
+  if (only('rewind') && !who.some((x) => x.was > x.hp)) return 'Nobody was hurt this round.';
+  if (only('fetch') && who.every((x) => far(x, u) <= 1)) return 'They are next to you already.';
+  if (only('refresh') && !Object.keys(w.sheets[u.charId].uses).length) return 'You have not used anything up yet.';
+  if (only('echo') && !u.last) return 'Nothing has hurt you yet.';
+  if (ks.length && ks.every((k) => LOOK.includes(k) || k === 'lore') && w.mode === 'explore') {
+    const r = roomOf(w, u), use = { scout: doorsHere(w, u).length, search: 1, unlock: locksNear(w, u).length, trapoff: r?.trap && !r.trap.done, trapfoe: 0, lore: 0 };
+    if (!ks.some((k) => use[k])) return { scout: 'There is no closed door in this room.', unlock: 'There is no lock in this room.', trapoff: 'There is no trap here that you know of.', trapfoe: 'You need a trap and enemies in the same room.' }[ks[0]] || 'There is nothing to use that on.';
+  }
+  if (only('trapfoe') && !(roomOf(w, u)?.trap && !roomOf(w, u).trap.done && present(w).length)) return 'You need a trap and enemies in the same room.';
   return '';
 }
-function resist(w, u, key, dc) {
+
+function useAbility(w, u, a, target, spot) {
+  const ch = w.sheets[u.charId], p = powerOf(a);
+  if (!ch.owned.includes(a.id)) return 'You have not learned that.';
+  if (p.dm) {
+    if (w.auto.rooms) return NEEDS_MASTER;
+    if (!R.canUse(ch, a)) return 'You have used that up. Rest to get it back.';
+    R.spend(ch, a); touchSheet(w, u);
+    say(w, u.name, `uses ${a.name}. ${a.text}`, { tone: 'ask' });
+    return '';
+  }
+  if (!p.aim) return p.when ? 'That happens by itself when you need it.' : 'That is always on.';
+  if (p.free && w.mode === 'fight' && !a.uses && !a.mp && u.did.includes(a.id)) return 'You can do that once each turn.';
+  const spell = isSpell(a), shapes = spell ? allOf(u, 'shape').map((f) => f.v) : [], cheap = shapes.includes('free') ? a.mp : 0;
+  ch.mp += cheap;
+  if (!R.canUse(ch, a)) { ch.mp -= cheap; return ch.mp < (a.mp || 0) ? 'Not enough magic.' : 'You have used that up. Rest to get it back.'; }
+  const wrong = aimed();
+  if (typeof wrong === 'string') { ch.mp -= cheap; return wrong; }
+  let who = wrong;
+  const aim = aimOf(a, w, u), d = R.derive(ch), g = own(w, u);
+  const hostile = ['foe', 'foes', 'burst'].includes(aim.at) || (aim.at === 'spot' && !aim.go);
+  if (shapes.includes('twice') && hostile && who.length === 1) { const more = present(w).filter((x) => x.hp > 0 && x !== who[0]).sort((x, y) => far(x, who[0]) - far(y, who[0]))[0]; if (more) who = [...who, more]; }
+  R.spend(ch, a);
+  if (cheap) ch.mp = Math.max(0, ch.mp);
+  if (shapes.includes('cheap')) ch.mp = Math.min(d.maxMp, ch.mp + 2);
+  if (shapes.includes('seek')) give(w, u, 'seek', { n: 1 });
+  if (spell) u.fx = (u.fx || []).filter((f) => f.k !== 'shape');
+  touchSheet(w, u);
+  if (p.free && w.mode === 'fight') u.did.push(a.id);
+  const hue = a.dmgType ? hueOf(a.dmgType) : a.path.hue, to = spot && aim.at === 'spot' ? spot : who[0] || u;
+  say(w, u.name, `uses ${a.name}. ${a.text}`, { tone: 'cast', fx: { k: hostile ? (['spot', 'burst', 'foes'].includes(aim.at) ? 'blast' : 'cast') : 'bless', x: to.x, y: to.y, from: [u.x, u.y], r: aim.radius || 0, hue } });
+  const boost = shapes.includes('heavy') ? '+3d8' : '', dmg = a.dmg && !p.keeps ? a.dmg + boost : '';
+  if (aim.go) {
+    jump(w, u, spot.x, spot.y);
+    if (p.fx.some(([k]) => k === 'zap')) for (const x of present(w).filter((q) => far(q, u) <= 1)) hurt(w, x, D.roll(a.dmg).total, '', {}, { by: u, type: a.dmgType });
+    for (const f of p.fx) if (!['zap', 'through'].includes(f[0])) help(w, u, u, a, f);
+    notice(w, u);
+  } else if (hostile) {
+    if (p.rush && far(u, who[0]) > 1) { const c = toward(w, u, [who[0]], p.rush); if (c) jump(w, u, c.x, c.y); }
+    const fx = p.fx.filter(([k]) => !['near', 'three', 'gatherfoes', 'blinkaway', 'dmgself'].includes(k));
+    // What the words promise beyond the codes, like being knocked down.
+    const harm = !fx.length && HARM.find(([, re]) => re.test(a.text))?.[0], extra = harm ? [[Object.keys(HOLDS).find((k) => HOLDS[k] === harm)]] : fx;
+    const roll = dmg && !a.atk && D.roll(dmg), dc = R.abilityDC(d, { ...a, save: p.save }) + (spell ? g.spelldc || 0 : 0);
+    if (roll) say(w, u.name, `${a.name}: ${roll.total} ${a.dmgType}.${p.save ? ` Resist with ${dc} or more.` : ''}`, { roll: { ...roll, label: a.name }, tone: 'dice' });
+    for (const x of who) {
+      if (!alive(x) || !alive(u)) continue;
+      const suffers = () => { for (const f of extra) suffer(w, u, x, a, f); };
+      if (a.atk) { swing(w, u, x, { name: a.name, aim: d.attackMods[a.atk] + d.prof, mode: d.attackMode, dice: dmg, type: a.dmgType, ranged: aim.at === 'foes' || (aim.range > 2 && !p.rush), hue, magic: spell, fist: a.atk === 'unarmed', after: p.save ? () => { if (!resist(w, x, p.save, dc, true)) suffers(); } : suffers }); continue; }
+      const held = p.save ? resist(w, x, p.save, dc, !roll, shapes.includes('hard')) : false;
+      if (roll) hurt(w, x, held ? Math.floor(roll.total / 2) : roll.total, '', {}, { by: u, type: a.dmgType });
+      if (!held) suffers();
+    }
+    if (p.fx.some(([k]) => k === 'gatherfoes')) for (const x of who) shove(w, spot || u, x, -aim.radius);
+    if (p.fx.some(([k]) => k === 'blinkaway')) { const foes = present(w), c = [...grid(w, true).cells.keys()].map((k) => { const [x, y] = k.split(',').map(Number); return { x, y }; }).filter((q) => far(q, u) <= 6 && !unitAt(w, q.x, q.y) && open(grid(w), q.x, q.y)).sort((q, z) => Math.min(...foes.map((f) => far(f, z))) - Math.min(...foes.map((f) => far(f, q))))[0]; if (c) jump(w, u, c.x, c.y); }
+    if (p.fx.some(([k]) => k === 'dmgself')) help(w, u, u, a, ['dmgself']);
+    if (a.heal) mend(w, u, D.roll(a.heal).total);
+  } else {
+    if (a.heal && !p.fx.some(([k]) => k === 'heal')) {
+      const r = D.roll(a.heal), split = p.fx.some(([k]) => k === 'split'), needy = split ? who.filter((x) => x.hp < x.max) : who;
+      say(w, u.name, `${a.name}: ${r.total} healing.`, { roll: { ...r, label: a.name }, tone: 'dice' });
+      for (const x of needy) mend(w, x, split ? Math.ceil(r.total / needy.length) : r.total);
+    }
+    const once = ['pet', 'escape', ...LOOK, 'loot', 'gold', 'potion'];
+    for (const f of p.fx) for (const x of once.includes(f[0]) ? [u] : who) if (f[0] !== 'lore') help(w, u, x, a, f);
+  }
+  for (const f of p.me) help(w, u, u, a, f);
+  settle(w);
+  return '';
+
+  // Everybody it reaches, or what is wrong with the aim.
+  function aimed() {
+    const at = aimOf(a, w, u), sight = grid(w);
+    const foes = present(w).filter((x) => x.hp > 0), test = ONLY[p.only];
+    if (at.at === 'spot') {
+      if (!spot) return 'Choose where.';
+      if (far(u, spot) > at.range) return 'That is too far away.';
+      if (at.go) {
+        if (p.fx.some(([k]) => k === 'act') || !open(sight, spot.x, spot.y) || unitAt(w, spot.x, spot.y) || !(sight.cells.get(`${spot.x},${spot.y}`)?.room.seen)) return 'You cannot stand there.';
+        return p.fx.some(([k]) => k === 'through') || sees(w, u, spot, sight) ? [u] : 'You cannot see that spot from here.';
+      }
+      if (!sees(w, u, spot, sight)) return 'You cannot see that spot from here.';
+    }
+    if (at.at === 'foe' || at.at === 'friend') {
+      if (!target || !alive(target)) return 'Choose a target.';
+      if (at.at === 'foe' && !foeOf(target)) return 'Choose an enemy.';
+      if (at.at === 'friend' && target.kind !== 'hero') return 'Choose yourself or a friend.';
+      if (far(u, target) > at.range) return at.range <= 2 ? 'Move next to them first.' : 'That is too far away.';
+      if (at.range < 99 && !sees(w, u, target, sight)) return 'You cannot see them from here.';
+      if (test && !test[0](target)) return test[1];
+      if (p.rush && far(u, target) > 1) { const c = toward(w, u, [target], p.rush); if (!c || far(c, target) > 1) return 'There is no way to run there.'; }
+      const more = p.fx.some(([k]) => k === 'near') ? foes.filter((x) => x !== target && far(x, target) <= 2).slice(0, 1) : p.fx.some(([k]) => k === 'three') ? foes.filter((x) => x !== target && far(x, target) <= 6).sort((x, y) => far(x, target) - far(y, target)).slice(0, 2) : p.rush && p.rad ? foes.filter((x) => x !== target && far(x, target) <= p.rad) : [];
+      return wasted(w, u, p, [target]) || [target, ...more];
+    }
+    if (['spot', 'burst', 'foes'].includes(at.at)) {
+      const from = at.at === 'spot' ? spot : u;
+      let l = foes.filter((x) => (at.at === 'foes' ? true : far(x, from) <= at.radius) && (at.at === 'foes' || sees(w, from, x, sight)));
+      if (!l.length) return 'There is nobody to hit there.';
+      if (test) l = l.filter(test[0]);
+      return l.length ? l : test[1];
+    }
+    if (at.at === 'party') return wasted(w, u, p, ours(w, true)) || ours(w, true).filter((x) => !x.dead);
+    if (at.at === 'allies') { const l = ours(w).filter((x) => x !== u); return l.length ? wasted(w, u, p, l) || l : 'You need a friend for that.'; }
+    return wasted(w, u, p, [u]) || [u];
+  }
+}
+// "control": there is no damage to halve, so a boss shrugs it off more easily.
+function resist(w, u, key, dc, control = false, hard = false) {
   const k = key[0].toUpperCase() + key.slice(1).toLowerCase();
-  const s = u.kind === 'hero' ? R.derive(w.sheets[u.charId]).saves.find((x) => x.name === k) : null;
-  const r = D.d20(s ? s.mod : enemy(u.ref)?.resists[k] || 0, s ? s.mode : 0);
-  const good = r.total >= dc && !(helpless(u) && (k === 'Str' || k === 'Dex'));
+  const hero = u.kind === 'hero', g = own(w, u);
+  const s = hero ? R.derive(w.sheets[u.charId]).saves.find((x) => x.name === k) : null;
+  if (hero && spendFx(u, 'surf')) { say(w, u.name, 'resists without trying.', { tone: 'good' }); return true; }
+  const mode = (s ? s.mode : 0) + (g.saveadv.has(k) ? 1 : 0) + (u.boss && control ? 1 : 0) - (hard ? 1 : 0);
+  const r = tryFor(w, u, (s ? s.mod : u.kind === 'pet' ? 2 : enemy(u.ref)?.resists[k] || 0) + shared(w, u, 'aurasave'), mode, (x) => x.total >= dc);
+  let good = r.total >= dc && !(helpless(u) && (k === 'Str' || k === 'Dex'));
   say(w, u.name, good ? 'resists.' : 'does not resist.', { roll: { ...r, label: `Resist, ${dc} or more` }, tone: good ? 'miss' : 'hit' });
+  if (!good && hero && react(w, u, ['save'])) good = true;
   return good;
+}
+
+// ---------- Talking, hiding, stealing and looking around ----------
+
+// Four ways to end a fight without a blow. Each hero gets one try with each enemy.
+export const TALKS = { persuade: ['Persuade', 'Persuasion', 'talk'], trick: ['Trick', 'Deception', 'trick'], scare: ['Frighten', 'Intimidation', 'scare'], calm: ['Calm', 'Animal Handling', 'calmbeast'] };
+const MUTE = /Skeleton|Zombie|Hand|Slime|Mushroom|Armor|Golem|Broom|Volcano|Worm|Mimic|Spirit/;
+export function talksWith(w, u, x) {
+  const kind = kindOf(x), g = own(w, u);
+  if (kind === 'Beasts') return ['calm', 'scare', ...(g.talkbeast ? ['persuade', 'trick'] : [])];
+  if (MUTE.test(x.base)) return [];
+  if (kind === 'Monsters' && !g.talkbeast) return ['scare', 'calm'];
+  if (kind === 'Undead') return ['scare', 'persuade'];
+  return ['persuade', 'trick', 'scare'];
+}
+export function talkOdds(w, u, x, how) {
+  const [, skill, key] = TALKS[how], g = own(w, u), s = R.derive(w.sheets[u.charId]).skills.find((q) => q.name === skill), last = present(w).length === 1;
+  const tongue = [...g.tongue].some((t) => t === kindOf(x).replace(/ /g, '_')) ? 3 : 0;
+  const mod = s.mod + (g[key] || 0) + (how === 'persuade' ? tongue : 0) + allOf(x, 'talkup').reduce((n, f) => n + +f.v, 0);
+  const dc = 13 + x.danger + (x.hp * 2 > x.max ? 4 : 0) + (x.boss ? 5 : 0) - (last ? 3 : 0) - (x.conditions.includes('Frightened') && how === 'scare' ? 3 : 0);
+  return { mod, dc, mode: s.mode, chance: Math.max(5, Math.min(95, (21 + mod - dc) * 5)) };
+}
+export const talkedTo = (w, u, x) => allOf(x, 'heard').filter((f) => f.by === u.id).reduce((s, f) => s + f.n, 0) > (own(w, u).retry ? 1 : 0);
+function talk(w, u, x, how) {
+  if (!x || !foeOf(x) || !alive(x) || !shown(w, x)) return 'Choose an enemy.';
+  if (!TALKS[how] || !talksWith(w, u, x).includes(how)) return `${x.name} does not listen to that.`;
+  if (far(u, x) > 6) return 'They are too far away to hear you.';
+  if (talkedTo(w, u, x)) return 'They have heard enough from you.';
+  if (x.boss && x.hp * 2 > x.max) return `${x.name} is too sure of winning to listen. Try again below half health.`;
+  const { mod, dc, mode } = talkOdds(w, u, x, how), was = allOf(x, 'heard').find((f) => f.by === u.id);
+  if (was) was.n += 1; else x.fx = [...x.fx, { k: 'heard', v: '', n: 1, r: 0, by: u.id }];
+  const r = tryFor(w, u, mod, mode, (q) => q.total >= dc), good = r.total >= dc;
+  say(w, u.name, `tries to ${{ persuade: 'talk sense into', trick: 'trick', scare: 'frighten', calm: 'calm' }[how]} ${x.name}. ${good ? 'It works!' : 'It does not work.'}`, { roll: { ...r, label: `${TALKS[how][1]}, ${dc} or more` }, tone: good ? 'good' : 'miss' });
+  if (good) giveUp(w, x, { persuade: 'puts the weapons down and leaves.', trick: 'falls for it and hurries off.', scare: 'turns around and runs.', calm: 'calms down and wanders off.' }[how]);
+  return '';
+}
+const check = (w, u, names) => R.derive(w.sheets[u.charId]).skills.filter((s) => names.includes(s.name)).sort((p, q) => q.mod - p.mod)[0];
+function hide(w, u) {
+  const g = own(w, u), foes = present(w).filter((x) => upright(x) && !helpless(x));
+  if (u.conditions.includes('Invisible')) return 'You are hidden already.';
+  if (!g.hideany && foes.some((x) => far(x, u) <= 1)) return 'Step away from your enemies first.';
+  const s = check(w, u, ['Stealth']), dc = 11 + Math.ceil(Math.max(0, ...foes.map((x) => x.danger)) / 2), r = tryFor(w, u, s.mod + (g.hide || 0), s.mode, (q) => q.total >= dc);
+  say(w, u.name, r.total >= dc ? 'is hidden. The next attack has advantage.' : 'finds nowhere to hide.', { roll: { ...r, label: `Stealth, ${dc} or more` }, tone: r.total >= dc ? 'good' : 'miss' });
+  if (r.total >= dc) afflict(w, u, 'Invisible', 3);
+  return '';
+}
+function steal(w, u, x) {
+  if (!x || !foeOf(x) || !alive(x)) return 'Choose an enemy.';
+  if (far(u, x) > 1) return 'Move next to them first.';
+  if (fxOf(x, 'robbed')) return 'There is nothing left to take.';
+  const s = check(w, u, ['Sleight of Hand']), dc = 11 + x.danger, r = tryFor(w, u, s.mod + (own(w, u).steal || 0), s.mode, (q) => q.total >= dc);
+  if (r.total >= dc) pinch(w, u, x);
+  say(w, u.name, r.total >= dc ? `has light fingers.` : `reaches for ${x.name}’s pockets, and is noticed.`, { roll: { ...r, label: `Sleight of Hand, ${dc} or more` }, tone: r.total >= dc ? 'good' : 'miss' });
+  return '';
+}
+function rested(w, who, long) {
+  for (const u of who) {
+    const ch = w.sheets[u.charId], g = own(w, u);
+    if (!ch) continue;
+    const more = Math.max(0, ...ours(w, true).map((x) => own(w, x).rest || 0));
+    R.rest(ch, long || !!g.fullrest);
+    if (!long && more) R.heal(ch, more);
+    if (long) for (const dice of g.brew) if (ch.items.filter((i) => /potion/i.test(i.name)).length < 6) potion(w, u, dice);
+    ch.resting = false;
+    touchSheet(w, u);
+  }
 }
 
 // ---------- Moving, doors and things ----------
@@ -723,12 +1313,12 @@ function walk(w, u, x, y, fighting) {
   // Walking onto a trap ends the walk there.
   let caught = null;
   if (u.kind === 'hero') {
-    const notice = R.derive(w.sheets[u.charId]).passive;
+    const notice = R.derive(w.sheets[u.charId]).passive + Math.min(20, own(w, u).find || 0), always = own(w, u).trapsee;
     for (let i = 1; i < path.length; i++) {
       const t = g.cells.get(at(...path[i]))?.room.trap;
       if (!t || t.done) continue;
       const near = far(t, { x: path[i][0], y: path[i][1] });
-      if (!t.found && near <= t.r + 2 && near > t.r && notice >= t.find) {
+      if (!t.found && near <= t.r + 2 && near > t.r && (always || notice >= t.find)) {
         t.found = true;
         const seat = nodes.slice(0, i + 1).findLastIndex((n) => !n.taken);
         path = path.slice(0, seat + 1);
@@ -739,17 +1329,18 @@ function walk(w, u, x, y, fighting) {
     }
   }
   const [ex, ey] = path.at(-1);
-  if (fighting) u.steps -= nodes[path.length - 1].n;
+  if (fighting) { u.steps -= nodes[path.length - 1].n; u.went = (u.went || 0) + nodes[path.length - 1].n; }
   Object.assign(u, { x: ex, y: ey });
   if (path.length > 1) say(w, u.name, '', { tone: 'move', fx: { k: 'move', id: u.id, path } });
   if (caught) spring(w, caught);
+  if (u.kind === 'hero') { if (!fighting) follow(w, u); notice(w, u); }
   return '';
 }
 function spring(w, t) {
   t.found = t.done = true;
   say(w, '', `${t.name}! ${t.text.split('. ')[0]}.`, { tone: 'bad', fx: { k: 'blast', x: t.x, y: t.y, r: t.r, hue: hueOf(t.type) } });
   const r = D.roll(t.dmg);
-  for (const u of w.units.filter((x) => alive(x) && far(x, t) <= t.r)) hurt(w, u, resist(w, u, t.save, t.dc) ? Math.floor(r.total / 2) : r.total);
+  for (const u of w.units.filter((x) => alive(x) && far(x, t) <= t.r)) hurt(w, u, resist(w, u, t.save, t.dc) ? Math.floor(r.total / 2) : r.total, '', {}, { type: t.type });
 }
 
 export function reveal(w, room) {
@@ -760,9 +1351,10 @@ export function reveal(w, room) {
 }
 function openDoor(w, u, d) {
   if (d.state === 'open') return '';
+  if (d.state === 'locked' && own(w, u).lock >= 99) { d.state = 'shut'; say(w, u.name, 'opens the lock without even looking.', { tone: 'good' }); }
   if (d.state === 'locked') {
     const mods = R.derive(w.sheets[u.charId]).mods;
-    const r = D.d20(Math.max(mods.str, mods.dex));
+    const r = tryFor(w, u, Math.max(mods.str, mods.dex) + (own(w, u).lock || 0), 0, (x) => x.total >= 12);
     say(w, u.name, r.total >= 12 ? 'gets the lock open.' : 'cannot open the lock.', { roll: { ...r, label: 'Force or pick the lock, 12 or more' }, tone: r.total >= 12 ? 'good' : 'miss' });
     if (r.total < 12) return '';
     d.state = 'shut';
@@ -783,6 +1375,7 @@ function openDoor(w, u, d) {
   if (w.ask?.door === d.id) w.ask = null;
   say(w, u.name, 'opens the door.', { tone: 'move', fx: { k: 'door', x: d.x, y: d.y } });
   for (const id of [d.to, d.from]) reveal(w, w.rooms.find((r) => r.id === id));
+  for (const x of ours(w)) if (w.rooms.length) notice(w, x);
   return '';
 }
 // What the app puts behind a door. The boss waits behind the last one that is
@@ -790,7 +1383,9 @@ function openDoor(w, u, d) {
 const SOFT = ['trap', 'treasure', 'treasure', 'puzzle', 'rest', 'empty'];
 function nextRoom(w, d) {
   const n = w.rooms.length, boss = w.rooms.some((r) => r.inside === 'boss');
-  const others = w.doors.some((x) => !x.to && x !== d);
+  const others = w.doors.some((x) => !x.to && x !== d && !x.hidden);
+  // Behind a secret door there is always something worth finding.
+  if (d.secret) return plan(w, d, { size: 'small', inside: 'treasure', ways: 0 });
   const size = pick(['small', 'medium', 'medium', 'large']);
   if (!boss && n >= w.goal) { const p = plan(w, d, { size: 'large', inside: 'boss' }); if (p) return p; }
   // Side rooms after the boss is placed lead nowhere new, so the dungeon ends.
@@ -804,7 +1399,7 @@ function nextRoom(w, d) {
 }
 // If every door is used up and the boss is still missing, there is a way further down.
 function wayOn(w, near) {
-  if (w.done || w.doors.some((d) => !d.to) || w.rooms.some((r) => r.inside === 'boss') || w.props.some((p) => ['stairs', 'trapdoor'].includes(p.k))) return;
+  if (w.done || w.doors.some((d) => !d.to && !d.secret) || w.rooms.some((r) => r.inside === 'boss') || w.props.some((p) => ['stairs', 'trapdoor'].includes(p.k))) return;
   const c = freeNear(w, near.rows ? middle(near) : near, 99);
   if (c) w.props.push({ id: newId(), k: 'trapdoor', ...c, used: false });
 }
@@ -819,21 +1414,18 @@ function useProp(w, u, p) {
   const ch = w.sheets[u.charId];
   if (p.used) return 'There is nothing left to do here.';
   const fx = { k: 'spot', x: p.x, y: p.y };
-  const bag = (text) => {
-    // Coins go in the purse, everything else becomes something you carry.
-    const coins = [...text.matchAll(/(\d+) (gold|silver|copper)/g)];
-    for (const [, n, c] of coins) ch.coins[c] = Math.min(9999999, ch.coins[c] + +n);
-    const things = text.replace(/(\d+) (gold|silver|copper)/g, '').replace(/\.$/, '').split(/, | and (?=[a-z]* ?[a-zA-Z])/).map((s) => s.trim()).filter((s) => s.length > 2);
-    for (const s of things) if (ch.items.length < 200) ch.items.push(cleanItem({ id: newId(), name: s[0].toUpperCase() + s.slice(1), kind: 'other' }));
-  };
   p.used = true;
-  if (p.k === 'chest') { bag(p.loot || '5 silver'); say(w, u.name, `opens the chest: ${p.loot || '5 silver'}`, { tone: 'good', fx: { ...fx, k: 'loot' } }); }
+  if (p.k === 'chest') {
+    pocket(w, u, p.loot || '5 silver');
+    say(w, u.name, `opens the chest: ${p.loot || '5 silver'}`, { tone: 'good', fx: { ...fx, k: 'loot' } });
+    if (own(w, u).loot) { const more = `${5 * own(w, u).loot * power(w).tier + D.die(20)} silver and a healing potion (2d4+2)`; pocket(w, u, more); say(w, u.name, `looks twice and finds ${more} more.`, { tone: 'good' }); }
+  }
   else if (p.k === 'coins') { const n = D.die(20) + 10; ch.coins.silver += n; say(w, u.name, `picks up ${n} silver.`, { tone: 'good', fx: { ...fx, k: 'loot' } }); w.props = w.props.filter((x) => x !== p); }
   else if (['crate', 'barrel', 'jar'].includes(p.k)) { const n = D.die(3) === 1 ? D.die(6) : 0; ch.coins.silver += n; say(w, u.name, `breaks the ${p.k}. ${n ? `${n} silver inside.` : 'It is empty.'}`, { fx: { ...fx, k: 'smash' } }); }
   else if (p.k === 'fountain') { const r = D.roll('2d6'); say(w, u.name, 'drinks from the fountain.', { roll: { ...r, label: 'Fountain' }, tone: 'dice' }); touchSheet(w, u); mend(w, u, r.total); return ''; }
   else if (p.k === 'fire') {
     if (w.mode === 'fight') { p.used = false; return 'You cannot rest during a fight.'; }
-    for (const x of w.units.filter((h) => h.kind === 'hero' && !h.dead)) { R.rest(w.sheets[x.charId], false); w.sheets[x.charId].resting = false; touchSheet(w, x); }
+    rested(w, ours(w, true).filter((x) => !x.dead), false);
     say(w, '', 'The party rests by the fire. Half of everyone’s health and magic comes back.', { tone: 'good', fx: { ...fx, k: 'bless', r: 2, hue: 40 } });
   } else if (p.k === 'altar') {
     const luck = D.die(6);
@@ -875,7 +1467,9 @@ const DEEDS = {
     if (u.kind === 'hero') {
       const a = R.derive(w.sheets[u.charId]).attacks[i.i || 0];
       if (!a) return 'You are not holding that.';
-      hit = { name: a.name, aim: a.hit, mode: a.mode, dice: plus(a.dice, a.mod), ranged: a.style === 'ranged', hue: 190 };
+      hit = { name: a.name, aim: a.hit, mode: a.mode, dice: plus(a.dice, a.mod), ranged: a.style === 'ranged', hue: 190, weapon: true, fist: a.style === 'unarmed' };
+    } else if (u.kind === 'pet') {
+      hit = { name: 'Attack', aim: u.aim, dice: u.dice, ranged: u.shot, hue: u.hue };
     } else {
       const s = foeStats(u);
       const a = s?.attacks[i.i || 0];
@@ -883,20 +1477,23 @@ const DEEDS = {
       if (a.save) {
         if (far(u, b) > 6 || !sees(w, u, b)) return 'That is too far away.';
         spendAct(w, u);
+        const bounced = b.kind === 'hero' && (spendFx(b, 'mirror') ? 'mirror' : react(w, b, ['spell'])?.does);
         say(w, u.name, `${a.name}!`, { tone: 'cast', fx: { k: 'blast', x: b.x, y: b.y, from: [u.x, u.y], r: 0, hue: hueOf(a.type) } });
         const r = a.dmg && D.roll(a.dmg);
         if (r) say(w, u.name, `${a.name}: ${r.total} ${a.type}.`, { roll: { ...r, label: a.name }, tone: 'dice' });
+        if (bounced) { say(w, b.name, bounced === 'mirror' ? 'sends it straight back.' : 'is not touched by it.', { tone: 'good' }); if (bounced === 'mirror' && r) hurt(w, u, r.total, '', {}, { by: b }); return ''; }
         const ok = resist(w, b, a.save, s.dc);
-        if (r) hurt(w, b, ok ? Math.floor(r.total / 2) : r.total);
+        if (r) hurt(w, b, Math.floor((ok ? (own(w, b).evasion ? 0 : r.total / 2) : r.total) / (fxOf(u, 'feeble') ? 2 : 1)), '', {}, { by: u, type: a.type });
         const name = { stuck: 'Restrained', stone: 'Paralyzed' }[a.type] || a.type[0].toUpperCase() + a.type.slice(1);
-        if (!r && !ok && upright(b)) { afflict(w, b, name); say(w, b.name, `is ${a.type}.`, { tone: 'bad' }); }
+        if (!r && !ok && upright(b) && afflict(w, b, name, ['Paralyzed', 'Stunned', 'Unconscious'].includes(name) ? 1 : 2)) say(w, b.name, `is ${a.type}.`, { tone: 'bad' });
         return '';
       }
       const under = (f) => u.conditions.some((c) => R.CONDITIONS[c][f]);
       hit = { name: a.name, aim: s.aim, mode: (under('attackAdv') ? 1 : 0) - (under('attack') ? 1 : 0), dice: a.dmg, type: a.type, ranged: a.far, hue: hueOf(a.type) };
     }
-    if (far(u, b) > (hit.ranged ? REACH : 1)) return hit.ranged ? 'That is too far away.' : 'Move next to them first.';
+    if (far(u, b) > reachOf(w, u, hit.ranged)) return hit.ranged ? 'That is too far away.' : 'Move next to them first.';
     if (!sees(w, u, b)) return 'You cannot see them from here.';
+    if (w.mode === 'fight' && u.kind === 'hero' && u.act < 1) { u.did.push('second'); u.act += 1; }
     spendAct(w, u);
     swing(w, u, b, hit);
     return '';
@@ -905,13 +1502,14 @@ const DEEDS = {
     const a = ABILITIES.get(i.id);
     if (!a || u.kind !== 'hero') return 'You cannot do that.';
     const t = w.units.find((x) => x.id === i.target);
-    const wrong = useAbility(w, u, a, t, Number.isInteger(i.x) && Number.isInteger(i.y) ? { x: i.x, y: i.y } : null);
-    if (!wrong) spendAct(w, u);
+    const free = isFree(u, a), wrong = useAbility(w, u, a, t, Number.isInteger(i.x) && Number.isInteger(i.y) ? { x: i.x, y: i.y } : null);
+    // Free ones cost nothing, and neither do the ones only a dungeon master can run.
+    if (!wrong && !free) spendAct(w, u);
     return wrong;
   },
   door(w, u, i) {
     const d = w.doors.find((x) => x.id === i.id);
-    if (!d || u.kind !== 'hero') return 'There is no door there.';
+    if (!d || d.hidden || u.kind !== 'hero') return 'There is no door there.';
     if (far(u, d) > 1 || (u.x !== d.x && u.y !== d.y)) return 'Stand in front of the door first.';
     const wrong = openDoor(w, u, d);
     return wrong;
@@ -929,10 +1527,36 @@ const DEEDS = {
     if (!t || !t.found || t.done || u.kind !== 'hero') return 'There is no trap there.';
     if (far(u, t) > t.r + 1) return 'Get a little closer first.';
     const { mods } = R.derive(w.sheets[u.charId]);
-    const r = D.d20(Math.max(mods.dex, mods.cra));
+    const sure = own(w, u).trap >= 99, r = tryFor(w, u, Math.max(mods.dex, mods.cra) + (own(w, u).trap || 0), 0, (x) => x.total >= t.dc);
     spendAct(w, u);
-    if (r.total >= t.dc) { t.done = true; say(w, u.name, `makes the trap safe: ${t.name}.`, { roll: { ...r, label: `Disarm, ${t.dc} or more` }, tone: 'good' }); }
+    if (sure || r.total >= t.dc) { t.done = true; say(w, u.name, `makes the trap safe: ${t.name}.`, { roll: { ...r, label: `Disarm, ${t.dc} or more` }, tone: 'good' }); }
     else { say(w, u.name, 'sets the trap off!', { roll: { ...r, label: `Disarm, ${t.dc} or more` }, tone: 'bad' }); spring(w, t); }
+    return '';
+  },
+  talk(w, u, i) { const free = own(w, u).firstword && w.round === 1, wrong = talk(w, u, w.units.find((x) => x.id === i.target), i.how); if (!wrong && !free && w.mode === 'fight' && u.act > 0) spendAct(w, u); return wrong; },
+  hide(w, u) { if (w.mode !== 'fight') return 'There is nobody to hide from.'; const wrong = hide(w, u); if (!wrong && !own(w, u).quickhide) spendAct(w, u); return wrong; },
+  steal(w, u, i) { const wrong = steal(w, u, w.units.find((x) => x.id === i.target)); if (!wrong) spendAct(w, u); return wrong; },
+  // Everybody gets one good look at each room, and one ear at each door.
+  search(w, u) {
+    const r = roomOf(w, u);
+    if (!r) return 'Step inside a room first.';
+    if (r.tried?.includes(u.id)) return 'You have looked everywhere here.';
+    (r.tried ||= []).push(u.id);
+    const s = check(w, u, ['Perception', 'Investigation']), roll = D.d20(s.mod + Math.min(20, own(w, u).find || 0), s.mode);
+    say(w, u.name, 'searches the room.', { roll: { ...roll, label: s.name }, tone: 'dice' });
+    spendAct(w, u);
+    if (!searchRoom(w, u, roll.total)) say(w, u.name, 'finds nothing.', { tone: 'miss' });
+    return '';
+  },
+  listen(w, u, i) {
+    const d = w.doors.find((x) => x.id === i.id);
+    if (!d || d.hidden || d.state === 'open' || far(u, d) > 1) return 'Stand in front of a closed door first.';
+    if (d.heard) return 'There is nothing more to hear.';
+    const s = check(w, u, ['Perception']), r = tryFor(w, u, s.mod, s.mode, (x) => x.total >= 12);
+    d.heard = true;
+    spendAct(w, u);
+    say(w, u.name, r.total >= 12 ? 'listens at the door.' : 'listens at the door, and hears nothing.', { roll: { ...r, label: 'Perception, 12 or more' }, tone: r.total >= 12 ? 'good' : 'miss' });
+    if (r.total >= 12) scout(w, u, false, [d]);
     return '';
   },
   dash(w, u) { u.steps += u.speed; spendAct(w, u); say(w, u.name, 'runs.', { tone: 'move' }); return ''; },
@@ -954,7 +1578,7 @@ const DEEDS = {
   death(w, u) {
     const ch = w.sheets[u.charId];
     if (!ch || ch.hp > 0 || ch.death.fail >= 3 || ch.death.pass >= 3) return 'There is nothing to roll for.';
-    const r = D.d20(0, R.derive(ch).deathAdv ? 1 : 0);
+    const r = D.d20(0, R.derive(ch).deathAdv || shared(w, u, 'auradeath') ? 1 : 0);
     spendAct(w, u);
     if (r.natural === 20) R.heal(ch, 1);
     else if (r.natural === 1) ch.death.fail = Math.min(3, ch.death.fail + 2);
@@ -967,6 +1591,15 @@ const DEEDS = {
   end(w, u) { if (w.turn === u.id) nextTurn(w); return ''; },
 };
 const spendAct = (w, u) => { if (w.mode === 'fight') u.act -= 1; };
+// How far a weapon goes in these hands.
+export const reachOf = (w, u, ranged) => (ranged ? REACH * (own(w, u).farshot ? 2 : 1) : 1 + (own(w, u).reach ? 1 : 0));
+export const isFree = (u, a) => { const p = powerOf(a); return p.free || p.dm || (isSpell(a) && allOf(u, 'shape').some((f) => f.v === 'late')); };
+// Is there a second attack left after the action is gone?
+export function canSwing(w, u, i) {
+  if (u.act > 0) return true;
+  const a = u.kind === 'hero' && R.derive(w.sheets[u.charId]).attacks[i], g = own(w, u);
+  return !!a && !u.did.includes('second') && u.did.includes('attack') && (!!g.swing[a.style === 'ranged' ? 'ranged' : 'melee'] || (a.style !== 'ranged' && !!fxOf(u, 'swings')));
+}
 const FREE = ['move', 'end', 'door'];
 // Things anybody can do at any time, even when it is not their turn.
 const ANYTIME = {
@@ -1013,6 +1646,7 @@ export function act(w, who, intent) {
   if (Object.hasOwn(TOGETHER, intent?.do)) return TOGETHER[intent.do](w, u, intent, who === null);
   if (!Object.hasOwn(DEEDS, intent?.do) || !u || !alive(u)) return 'You cannot do that.';
   // Opening a door is up to the whole party, so asking for one is a vote for it.
+  if (u.kind === 'pet' && !['move', 'attack', 'end'].includes(intent.do)) return 'It cannot do that.';
   if (intent.do === 'door' && u.kind === 'hero' && (who !== null || w.auto.rooms) && w.agreed !== intent.id && V.mustAgree(w) && w.doors.some((d) => d.id === intent.id && d.state !== 'open')) {
     const wrong = w.vote && !w.vote.won ? '' : V.startVote(w, say, 'door', u);
     return wrong || (w.vote.kind === 'door' ? V.castVote(w, say, u, intent.id) : 'Finish the vote first.');
@@ -1021,24 +1655,41 @@ export function act(w, who, intent) {
   if (w.mode === 'fight') {
     if (w.turn !== u.id) return `It is not ${u.name}’s turn.`;
     if (helpless(u) && intent.do !== 'end') return `${u.name} cannot act right now.`;
-    if (!FREE.includes(intent.do) && u.act < 1) return 'You have already done your one thing this turn.';
+    const a = intent.do === 'ability' && ABILITIES.get(intent.id);
+    const free = FREE.includes(intent.do) || (a && isFree(u, a)) || (intent.do === 'attack' && canSwing(w, u, intent.i || 0)) || (intent.do === 'hide' && own(w, u).quickhide) || (intent.do === 'talk' && own(w, u).firstword && w.round === 1);
+    if (!free && u.act < 1) return 'You have already done your one thing this turn.';
   }
-  return DEEDS[intent.do](w, u, intent);
+  const wrong = DEEDS[intent.do](w, u, intent);
+  if (!wrong && intent.do === 'attack') (u.did ||= []).push('attack');
+  return wrong;
 }
 
 // ---------- Enemies playing themselves ----------
 
-// Does one thing for the enemy whose turn it is. Returns false when it is done.
+// Does one thing for the enemy, animal or helper whose turn it is. Returns false when it is done.
 export function foeStep(w) {
   const u = w.units.find((x) => x.id === w.turn);
-  if (w.mode !== 'fight' || !u || u.kind !== 'foe') return false;
-  const heroes = w.units.filter((x) => x.kind === 'hero' && upright(x) && !x.conditions.includes('Invisible'));
-  if (!heroes.length || helpless(u)) { nextTurn(w); return false; }
+  if (w.mode !== 'fight' || !u || u.kind === 'hero') return false;
+  const foe = foeOf(u), changed = fxOf(u, 'turn');
+  const done = (why = '') => { if (why) say(w, u.name, why, { tone: 'miss' }); nextTurn(w); return false; };
+  // Who it fights: heroes and their companions, or other enemies.
+  const free = (x) => !x.conditions.includes('Charmed') && !fxOf(x, 'turn') && !fxOf(x, 'gone');
+  let prey = foe && !changed ? w.units.filter((x) => !foeOf(x) && upright(x) && !x.conditions.includes('Invisible') && !fxOf(x, 'sanct')) : present(w).filter((x) => x !== u && upright(x) && free(x));
+  if (!foe && !prey.length) prey = present(w).filter((x) => x !== u && upright(x) && !fxOf(x, 'gone'));
+  if (u.conditions.includes('Charmed')) return done('does not want to fight.');
+  if (!prey.length || helpless(u)) return done();
   const g = grid(w);
-  const s = foeStats(u);
-  const close = [...heroes].sort((a, b) => far(u, a) - far(u, b) || a.hp - b.hp);
+  const s = foe ? foeStats(u) : { attacks: [{ far: u.shot }] };
+  let close = [...prey].sort((a, b) => far(u, a) - far(u, b) || a.hp - b.hp);
+  const taunt = fxOf(u, 'taunt'), bait = taunt && prey.find((x) => x.id === taunt.by);
+  if (bait) close = [bait, ...close.filter((x) => x !== bait)];
+  // A frightened enemy keeps its distance, and only fights when it is cornered.
+  if (u.conditions.includes('Frightened') && !u.boss) {
+    const away = (c) => Math.min(...prey.map((x) => far(x, c))), best = [...reach(w, u, u.steps, g).values()].filter((c) => !c.taken).sort((a, b) => away(b) - away(a) || a.n - b.n)[0];
+    if (best?.n && away(best) > away(u)) { act(w, null, { do: 'move', unit: u.id, x: best.x, y: best.y }); return done('backs away.'); }
+  }
   if (u.act > 0) {
-    const options = (s?.attacks || []).map((a, i) => ({ a, i, range: a.save ? 6 : a.far ? REACH : 1 }));
+    const options = (s?.attacks || []).map((a, i) => ({ a, i, range: a.save ? 6 : a.far ? REACH : 1 })).filter((o) => !o.a.save || !fxOf(u, 'mute'));
     const can = options.flatMap((o) => close.filter((h) => far(u, h) <= o.range && sees(w, u, h, g)).slice(0, 2).map((h) => ({ ...o, h })));
     const beside = can.filter((o) => o.range === 1);
     // Special attacks come out about one turn in three, or when nothing else reaches.
@@ -1058,6 +1709,7 @@ export function foeStep(w) {
 // ---------- The dungeon master's own tools ----------
 
 export const POTION = 25;
+export const priceFor = (w, ch) => (gifts(ch).haggle ? Math.ceil(POTION / 2) : POTION);
 export const master = {
   hurt(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) hurt(w, u, num(n, 1, 9999, 1)); },
   mend(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) mend(w, u, num(n, 1, 9999, 1)); },
@@ -1087,12 +1739,12 @@ export const master = {
     const by = id ? w.sheets[some[0].charId].xp - was : n;
     if (by) say(w, '', `${id ? some[0].name : 'Everyone'} ${by > 0 ? 'gets' : 'loses'} ${Math.abs(by)} XP.`, { tone: by > 0 ? 'good' : '' });
   },
-  rest(w) { for (const u of w.units) { const ch = w.sheets[u.charId]; if (ch) { R.rest(ch, true); ch.resting = false; touchSheet(w, u); } } say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
+  rest(w) { rested(w, ours(w, true), true); for (const u of ours(w, true)) pack(w, u); say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
   // Bought in a town, in a game the app runs.
   potion(w, id) {
     const ch = w.sheets[w.units.find((x) => x.id === id)?.charId];
     if (!ch) return '';
-    if (!R.pay(ch, POTION)) return 'That costs more than they have.';
+    if (!R.pay(ch, priceFor(w, ch))) return 'That costs more than they have.';
     ch.items.push(cleanItem({ id: newId(), name: 'Healing potion (2d4+2)', kind: 'other' }));
     touchSheet(w, w.units.find((x) => x.id === id));
     say(w, ch.name, 'buys a healing potion.', { tone: 'good' });
@@ -1111,10 +1763,10 @@ export function forPlayers(w) {
   const lite = Object.fromEntries(Object.entries(w.sheets).map(([k, ch]) => [k, { ...ch, notes: '', looks: '' }]));
   return {
     ...w, floors: [], goal: 0, guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
-    rooms: w.rooms.filter((r) => r.seen).map((r) => ({ ...r, inside: '', trap: r.trap && (r.trap.found || r.trap.done) ? { ...r.trap, text: '' } : null })),
-    doors: w.doors.filter((d) => seen.has(d.from) || seen.has(d.to)).map((d) => ({ ...d, from: seen.has(d.from) ? d.from : null, to: seen.has(d.to) ? d.to : null })),
+    rooms: w.rooms.filter((r) => r.seen).map(({ secret: _, eyes: __, ...r }) => ({ ...r, inside: '', trap: r.trap && (r.trap.found || r.trap.done) ? { ...r.trap, text: '' } : null })),
+    doors: w.doors.filter((d) => !d.hidden && (seen.has(d.from) || seen.has(d.to))).map((d) => ({ ...d, from: seen.has(d.from) ? d.from : null, to: seen.has(d.to) ? d.to : null })),
     props: w.props.filter(inside).map(({ loot: _, to: __, ...p }) => p),
-    units: w.units.filter((u) => u.kind === 'hero' || inside(u)),
+    units: w.units.filter((u) => !foeOf(u) || inside(u)),
   };
 }
 
@@ -1136,14 +1788,16 @@ export function cleanWorld(raw) {
       const rows = some(r?.rows, 40).map((s) => str(s, 40).replace(/[^.#~:]/g, WALL));
       const wide = Math.max(1, ...rows.map((s) => s.length));
       return { id: safeId(r?.id), place: Object.hasOwn(PLACES, r?.place) ? r.place : place, inside: str(r?.inside, 12), name: str(r?.name, 80) || 'Room', text: str(r?.text, 1000), ...spotOf(r), rows: rows.map((s) => s.padEnd(wide, WALL)), seen: !!r?.seen,
-        trap: r?.trap ? { name: str(r.trap.name, 60), text: str(r.trap.text, 400), ...spotOf(r.trap), r: num(r.trap.r, 0, 3), find: num(r.trap.find, 1, 40, 12), dc: num(r.trap.dc, 1, 40, 12), save: ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(r.trap.save) ? r.trap.save : 'dex', dmg: D.parse(r.trap.dmg || '') ? r.trap.dmg : '1d6', type: str(r.trap.type, 20), found: !!r.trap.found, done: !!r.trap.done } : null };
+        trap: r?.trap ? { name: str(r.trap.name, 60), text: str(r.trap.text, 400), ...spotOf(r.trap), r: num(r.trap.r, 0, 3), find: num(r.trap.find, 1, 40, 12), dc: num(r.trap.dc, 1, 40, 12), save: ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(r.trap.save) ? r.trap.save : 'dex', dmg: D.parse(r.trap.dmg || '') ? r.trap.dmg : '1d6', type: str(r.trap.type, 20), found: !!r.trap.found, done: !!r.trap.done } : null,
+        ...(r?.secret ? { secret: { ...spotOf(r.secret), dc: num(r.secret.dc, 1, 99, 13), loot: str(r.secret.loot, 400), found: !!r.secret.found } } : {}), ...(r?.tried ? { tried: some(r.tried, 20).map(safeId) } : {}), ...(r?.eyes ? { eyes: some(r.eyes, 20).map(safeId) } : {}) };
     }),
-    doors: some(raw.doors, 600).map((d) => ({ id: safeId(d?.id), ...spotOf(d), dir: Object.hasOwn(DIRS, d?.dir) ? d.dir : 'e', from: idOr(d?.from), to: idOr(d?.to), state: ['open', 'locked'].includes(d?.state) ? d.state : 'shut' })),
+    doors: some(raw.doors, 600).map((d) => ({ id: safeId(d?.id), ...spotOf(d), dir: Object.hasOwn(DIRS, d?.dir) ? d.dir : 'e', from: idOr(d?.from), to: idOr(d?.to), state: ['open', 'locked'].includes(d?.state) ? d.state : 'shut', ...(d?.hidden ? { hidden: true } : {}), ...(d?.secret ? { secret: true } : {}), ...(d?.heard ? { heard: true } : {}), ...(d?.note ? { note: str(d.note, 200) } : {}) })),
     props: some(raw.props, 3000).filter((p) => Object.hasOwn(PROPS, p?.k)).map((p) => ({ id: safeId(p.id), k: p.k, ...spotOf(p), used: !!p.used, ...(p.loot ? { loot: str(p.loot, 400) } : {}), ...(p.to?.level ? { to: { level: safeId(p.to.level), prop: idOr(p.to.prop) } } : {}) })),
-    units: some(raw.units, 80).filter((u) => u?.kind === 'foe' ? raw.guest || enemy(u.ref) : sheets[u?.charId]).map((u) => {
+    units: some(raw.units, 80).filter((u) => (u?.kind === 'foe' ? raw.guest || enemy(u.ref) : u?.kind === 'pet' ? D.parse(u.dice || '') : sheets[u?.charId])).map((u) => {
       const max = num(u.max, 1, 99999, 1);
-      return { id: safeId(u.id), kind: u.kind === 'foe' ? 'foe' : 'hero', ref: str(u.ref, 60), base: str(u.base, 60), boss: !!u.boss, charId: u.charId ? safeId(u.charId) : null, owner: str(u.owner, 80), name: str(u.name, 60) || 'Somebody', pic: /^[\w.-]{1,40}$/.test(u.pic) ? u.pic : 't.person', look: {}, hue: num(u.hue, 0, 360, 200), danger: num(u.danger, 1, 10, 1), level: num(u.level, 1, 5, 1), dead: !!u.dead,
-        ...spotOf(u), hp: num(u.hp, 0, max, max), max, ac: num(u.ac, 1, 60, 10), temp: num(u.temp, 0, 9999), speed: num(u.speed, 0, 60, 6), init: u.init === null || u.init === undefined ? null : num(u.init, -50, 200), steps: num(u.steps, 0, 200), act: num(u.act, 0, 9), dodge: !!u.dodge, out: !!u.out,
+      return { id: safeId(u.id), kind: ['foe', 'pet'].includes(u.kind) ? u.kind : 'hero', ...(u.kind === 'pet' ? { by: safeId(u.by), dice: str(u.dice, 40), aim: num(u.aim, -5, 40, 3), shot: !!u.shot, left: num(u.left, 0, 99) } : {}), ref: str(u.ref, 60), base: str(u.base, 60), boss: !!u.boss, charId: u.charId ? safeId(u.charId) : null, owner: str(u.owner, 80), name: str(u.name, 60) || 'Somebody', pic: /^[\w.-]{1,40}$/.test(u.pic) ? u.pic : 't.person', look: {}, hue: num(u.hue, 0, 360, 200), danger: num(u.danger, 1, 10, 1), level: num(u.level, 1, 5, 1), dead: !!u.dead,
+        ...spotOf(u), hp: num(u.hp, 0, max, max), max, ac: num(u.ac, 1, 60, 10), temp: num(u.temp, 0, 9999), speed: num(u.speed, 0, 60, 6), init: u.init === null || u.init === undefined ? null : num(u.init, -50, 200), steps: num(u.steps, 0, 200), act: num(u.act, 0, 9), dodge: !!u.dodge, out: !!u.out, went: num(u.went, 0, 200), hits: num(u.hits, 0, 999), last: num(u.last, 0, 99999), was: num(u.was, 0, 99999, num(u.hp, 0, 99999)), did: some(u.did, 40).map((x) => str(x, 60)),
+        fx: some(u.fx, 24).map((f) => ({ k: str(f?.k, 12), v: str(f?.v, 120), n: num(f?.n, 0, 99), r: num(f?.r, 0, 99), by: f?.by ? safeId(f.by) : '' })),
         conditions: some(u.conditions, 20).filter((c) => Object.hasOwn(R.CONDITIONS, c)), ends: Object.fromEntries(Object.entries(u.ends || {}).filter(([c]) => Object.hasOwn(R.CONDITIONS, c)).map(([c, n]) => [c, num(n, 0, 9999)])) };
     }),
     sheets, mode: raw.mode === 'fight' ? 'fight' : 'explore', round: num(raw.round, 0, 9999), turn: idOr(raw.turn), order: some(raw.order, 90).map(safeId),

@@ -1,4 +1,5 @@
 import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
+import { inPlay } from './powers.js';
 import { ROOT, NODES, trailTo } from './tree.js';
 import * as R from './rules.js';
 import * as D from './dice.js';
@@ -289,6 +290,9 @@ function attackCard(ch, d, i) {
     <button class="primary large" data-do="attack:${i}">Attack</button>`;
 }
 
+// What it does on the map, in games the app helps to run.
+const inGame = (a) => `<p class="in-game"><b>In a dungeon:</b> ${esc(inPlay(a))}</p>`;
+
 function abilityCard(ch, d, a) {
   if (!ch.owned.includes(a.id)) return '';
   const left = a.uses ? R.usesLeft(ch, a) : 0;
@@ -300,6 +304,7 @@ function abilityCard(ch, d, a) {
     <p>${a.text}</p>
     <ul class="facts">${facts(a).filter((f) => !/^Costs|per (long )?rest$/.test(f)).map((f) => `<li>${f}</li>`).join('')}</ul>
     ${a.dmg || a.heal ? handful(a.dmg || a.heal) : ''}
+    ${inGame(a)}
     ${stock ? `<div class="stock">${stock}</div>` : ''}</div>
     ${isAction(a) ? `<div class="row wrap"><button class="primary large" data-do="use:${a.id}"${can ? '' : ' disabled'}>${can ? 'Use it' : ch.mp < (a.mp || 0) ? 'Not enough MP' : 'Used up'}</button>
       ${rollable(a) && (a.mp || a.uses) ? `<button class="quiet" data-do="reroll:${a.id}">Roll again for free</button>` : ''}</div>
@@ -486,6 +491,7 @@ function detail(ch, a) {
     <div class="detail-head">${icon(`k.${kind(a)}`)}<div><h3>${a.name}</h3><small>${KINDS[kind(a)]}</small></div></div>
     <p>${a.text}</p>
     <ul class="facts">${[...facts(a), ...first].map((f) => `<li>${f}</li>`).join('')}</ul>
+    ${inGame(a)}
     <div class="row wrap">${action}</div></article>`;
 }
 

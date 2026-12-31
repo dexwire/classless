@@ -5,6 +5,7 @@ const saved = new Map();
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, String(v)), removeItem: (k) => saved.delete(k) };
 
 const W = await import('../js/world.js');
+const { powerOf, gifts, inPlay } = await import('../js/powers.js');
 const { PLACES } = await import('../js/places.js');
 const { ABILITIES } = await import('../js/traits.js');
 const { ENEMIES } = await import('../js/bestiary.js');
@@ -24,7 +25,7 @@ function explore(w) {
   const u = w.units.find((x) => x.kind === 'hero' && x.hp > 0);
   if (!u) return false;
   const ways = [...W.reach(w, u).values()].filter((c) => !c.taken);
-  for (const d of w.doors.filter((x) => x.state !== 'open')) {
+  for (const d of w.doors.filter((x) => x.state !== 'open' && !x.hidden)) {
     const c = ways.find((s) => next(s, d));
     if (!c) continue;
     W.act(w, null, { do: 'move', unit: u.id, x: c.x, y: c.y });
@@ -205,20 +206,70 @@ test('players are never sent what they have not found', () => {
   assert.ok(W.cleanWorld(JSON.parse(v)));
 });
 
-test('every ability can be aimed, and every usable one can be used', () => {
+test('every ability works in the game, or says why it cannot, and never wastes a turn', () => {
   for (const a of ABILITIES.values()) {
-    const aim = W.aimOf(a);
-    assert.ok(['self', 'foe', 'friend', 'party', 'spot', 'burst'].includes(aim.at), a.id);
-    if (!(a.mp || a.uses || a.atk || a.dmg || a.heal || a.save)) continue;
+    const p = powerOf(a);
+    assert.ok(p.aim || p.when || p.dm || gifts({ owned: [a.id] }) , a.name);
+    assert.ok(inPlay(a).length > 5 && !/undefined|NaN/.test(inPlay(a)), a.name);
     const w = W.newWorld({});
-    const u = W.addHero(w, { ...hero('ann') }, 's');
+    const u = W.addHero(w, { ...hero('ann') }, 's'), friend = W.addHero(w, { ...hero('bob') }, 't');
     const ch = w.sheets[u.charId];
     ch.owned = [a.id]; ch.mp = 99;
-    const c = [...W.reach(w, u).values()].find((s) => W.far(s, u) === 1);
+    const c = [...W.reach(w, u).values()].find((s) => W.far(s, u) === 1 && !s.taken);
     const f = W.addFoe(w, 'troll', c);
-    assert.equal(W.act(w, 's', { do: 'ability', unit: u.id, id: a.id, target: aim.at === 'friend' ? u.id : f.id, x: f.x, y: f.y }), '', a.name);
-    assert.ok(!/undefined|NaN/.test(JSON.stringify(w.log)), a.name);
+    W.startFight(w); w.turn = u.id; Object.assign(u, { act: 1, steps: 6, did: [] });
+    const before = JSON.stringify([ch.uses, ch.mp]), go = p.aim?.go;
+    const wrong = W.act(w, 's', { do: 'ability', unit: u.id, id: a.id, target: p.aim?.at === 'friend' ? friend.id : f.id, x: go ? u.x - 1 : f.x, y: go ? u.y : f.y });
+    // Whatever is refused costs nothing, and so does whatever only a dungeon master can run.
+    if (wrong) { assert.equal(typeof wrong, 'string'); assert.equal(u.act, 1, a.name); assert.equal(JSON.stringify([ch.uses, ch.mp]), before, a.name); }
+    if (!p.aim && !p.dm) assert.ok(wrong, a.name);
+    if (p.dm) { assert.equal(u.act, 1, a.name); w.auto.rooms = true; assert.match(W.act(w, 's', { do: 'ability', unit: u.id, id: a.id }), /dungeon master/); }
+    assert.ok(!/undefined|NaN/.test(JSON.stringify([w.log, w.units])), a.name);
+    assert.deepEqual(W.cleanWorld(JSON.parse(JSON.stringify(w))).units.map((x) => x.fx), w.units.map((x) => x.fx), a.name);
   }
+});
+
+// Two heroes in a fight with one enemy, on the first hero's turn.
+function duel(owned = [], ref = 'orc') {
+  const w = W.newWorld({}), u = W.addHero(w, { ...hero('ann') }, 's'); W.addHero(w, { ...hero('bob') }, 't');
+  const c = [...W.reach(w, u).values()].find((s) => W.far(s, u) === 1 && !s.taken), f = W.addFoe(w, ref, c);
+  w.sheets[u.charId].owned = owned; W.startFight(w); w.turn = u.id; Object.assign(u, { act: 1, steps: 6, did: [] });
+  return { w, u, f, ch: w.sheets[u.charId] };
+}
+test('an enemy can be talked out of a fight for the same XP', () => {
+  let won = 0;
+  for (let i = 0; i < 300 && !won; i++) {
+    const { w, u, f, ch } = duel(); f.hp = 2; const xp = ch.xp;
+    const how = W.talksWith(w, u, f)[0], odds = W.talkOdds(w, u, f, how);
+    assert.ok(odds.chance >= 5 && odds.chance <= 95);
+    assert.equal(W.act(w, 's', { do: 'talk', unit: u.id, target: f.id, how }), '');
+    if (w.mode === 'explore') { won += 1; assert.ok(ch.xp > xp); assert.ok(!w.units.some((x) => x.id === f.id && x.hp > 0 && !x.out)); }
+    else { assert.equal(u.act, 0); u.act = 1; assert.match(W.act(w, 's', { do: 'talk', unit: u.id, target: f.id, how }), /heard enough/); }
+  }
+  assert.ok(won);
+  const { w, u, f } = duel([], 'bear'); assert.ok(W.act(w, 's', { do: 'talk', unit: u.id, target: f.id, how: 'persuade' }));
+});
+test('searching finds secrets, players never see them before that, and each room can be searched once', () => {
+  const w = W.newWorld({}), u = W.addHero(w, { ...hero('ann') }, 's'), r = w.rooms[0];
+  r.secret = { x: u.x + 2, y: u.y, dc: 1, loot: '7 silver', found: false }; Object.assign(w.doors[0], { hidden: true, secret: true, from: r.id });
+  const seen = W.forPlayers(w); assert.ok(!JSON.stringify(seen).includes('7 silver')); assert.ok(!seen.doors.some((d) => d.id === w.doors[0].id));
+  const chests = () => w.props.filter((p) => p.k === 'chest').length, n = chests();
+  assert.match(W.act(w, 's', { do: 'door', unit: u.id, id: w.doors[0].id }), /no door/);
+  assert.equal(W.act(w, 's', { do: 'search', unit: u.id }), '');
+  assert.equal(chests(), n + 1);
+  assert.match(W.act(w, 's', { do: 'search', unit: u.id }), /everywhere/);
+});
+test('companions follow, fight on their own turn and stay after a reload', () => {
+  const id = [...ABILITIES.values()].find((a) => powerOf(a).codes.includes('pet:') && gifts({ owned: [a.id] }).pets.length)?.id;
+  assert.ok(id);
+  const w = W.newWorld({}), u = W.addHero(w, { ...hero('ann') }, 's'); w.sheets[u.charId].owned = [id]; W.pack(w, u);
+  const pet = w.units.find((x) => x.kind === 'pet'); assert.ok(pet); assert.equal(pet.by, u.id);
+  const c = [...W.reach(w, u).values()].filter((s) => W.far(s, u) === 3 && !s.taken)[0], f = W.addFoe(w, 'troll', c); f.hp = f.max = 500; W.startFight(w);
+  for (let i = 0; i < 60 && f.hp === 500; i++) { w.turn = pet.id; pet.hp = pet.max; Object.assign(pet, { act: 1, steps: 6 }); for (let k = 0; k < 6 && w.turn === pet.id; k++) W.foeStep(w); }
+  assert.ok(f.hp < 500);
+  assert.equal(W.act(w, 's', { do: 'attack', unit: pet.id, i: 0, target: f.id }), 'That is not your character.');
+  assert.ok(W.cleanWorld(JSON.parse(JSON.stringify(w))).units.some((x) => x.id === pet.id));
+  W.removeUnit(w, u.id); assert.ok(!w.units.some((x) => x.kind === 'pet'));
 });
 
 test('damaged worlds are repaired or refused', () => {

@@ -7,6 +7,7 @@ import { ABILITIES, DISCIPLINES } from './traits.js';
 import { PLACES } from './places.js';
 import { CONDITIONS, derive, canUse } from './rules.js';
 import * as W from './world.js';
+import { usable, powerOf, inPlay } from './powers.js';
 import * as C from './campaign.js';
 import * as N from './net.js';
 import * as V from './voice.js';
@@ -56,6 +57,8 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (t) return t;
     return heroes().find((u) => u.id === g.unit) || heroes().find((u) => !u.owner) || heroes()[0] || null;
   }
+  // Animals and helpers always act by themselves, and enemies do if the app plays them.
+  const plays = (u) => !!u && (u.kind === 'pet' || (u.kind === 'foe' && world.auto.foes));
   const myTurn = () => { const u = actor(); return !!u && (world.mode !== 'fight' || world.turn === u.id); };
   const sheet = (u) => world.sheets[u?.charId];
 
@@ -130,7 +133,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     paint();
     clearTimeout(foeTimer);
     const t = turn();
-    if (t?.kind === 'foe' && world.auto.foes) foeTimer = setTimeout(() => { if (world && turn()?.kind === 'foe') { W.foeStep(world); after(); } }, board.wait() + 520);
+    if (plays(t)) foeTimer = setTimeout(() => { if (world && plays(turn())) { W.foeStep(world); after(); } }, board.wait() + 520);
   }
   const change = (fn) => { const wrong = fn(world); after(); if (typeof wrong === 'string' && wrong) note(wrong); };
 
@@ -180,7 +183,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
 
   // ---------- Tapping the map ----------
 
-  const doorAt = (x, y) => world.doors.find((d) => d.x === x && d.y === y);
+  const doorAt = (x, y) => world.doors.find((d) => d.x === x && d.y === y && (!d.hidden || master()));
   const propAt = (x, y) => world.props.find((p) => p.x === x && p.y === y && W.PROPS[p.k].use && !p.used);
   const beside = (a, b) => W.far(a, b) <= 1 && (a.x === b.x || a.y === b.y);
   // The nearest square to stand on that touches something.
@@ -213,6 +216,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (here) {
       g.unit = here.id;
       g.target = here.kind === 'foe' && u && u !== here ? here.id : null;
+      g.talk = false;
       if (master() && world.mode !== 'fight') g.tab = g.tab === 'map' ? 'map' : 'people';
       paint();
       return;
@@ -333,7 +337,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (guest() && !net.hostOnline) return '<p>The dungeon master stepped away. Everything is saved, and the game goes on when they are back.</p>';
     if (g.placing) return `<p>Tap the map to ${g.placing.k === 'clear' ? 'remove things' : `add: <b>${esc(g.placing.name)}</b>`}.</p>${btn('placed', 'Done', 'primary')}`;
     if (g.carry) return `<p>Tap where <b>${esc(units().find((x) => x.id === g.carry)?.name || '')}</b> should stand.</p>${btn('drop', 'Cancel', 'calm')}`;
-    if (g.aim) return `<p><b>${esc(g.aim.a.name)}.</b> ${{ spot: 'Tap where it should land.', foe: 'Tap an enemy.', friend: 'Tap yourself or a friend.' }[g.aim.aim.at]}${g.aim.aim.range === 1 ? ' They must be next to you.' : ''}</p>${btn('unaim', 'Cancel', 'calm')}`;
+    if (g.aim) return `<p><b>${esc(g.aim.a.name)}.</b> ${{ spot: g.aim.aim.go ? 'Tap where you want to go.' : 'Tap where it should land.', foe: 'Tap an enemy.', friend: 'Tap yourself or a friend.' }[g.aim.aim.at]}${g.aim.aim.range === 1 ? ' They must be next to you.' : ''}</p>${btn('unaim', 'Cancel', 'calm')}`;
     if (world.ask) return master() ? `<p><b>${esc(world.ask.by)}</b> opened a door. What is behind it?</p>${btn('asked', 'Choose', 'primary')}` : '<p>The dungeon master is making the next room…</p>';
     const said = meet.line();
     if (said && !(world.vote?.won && u && around(u))) return `${said}${['party', 'people'].includes(g.tab) && !g.page ? '' : btn('meet', 'Open', 'primary')}`;
@@ -343,53 +347,74 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (!u) return '';
     const target = units().find((x) => x.id === g.target);
     if (target && u.kind === 'hero') return targetLine(u, target);
-    if (t && u.kind === 'foe') return world.auto.foes ? `<p><b>${esc(u.name)}</b> is taking a turn…</p>` : `<p><b>${esc(u.name)}.</b> ${steps(u.steps)}${u.act ? ', one attack' : ''}. Tap to move.</p>${btn('playfoe', 'Play it for me', 'calm')}${btn('end', 'End turn', 'primary')}`;
+    if (t && u.kind !== 'hero') return plays(u) ? `<p><b>${esc(u.name)}</b> is taking a turn…</p>` : `<p><b>${esc(u.name)}.</b> ${steps(u.steps)}${u.act ? ', one attack' : ''}. Tap to move.</p>${btn('playfoe', 'Play it for me', 'calm')}${btn('end', 'End turn', 'primary')}`;
     const near = around(u);
     if (t) {
       if (u.hp === 0) { const dead = sheet(u)?.death; return dead && dead.pass < 3 && dead.fail < 3 && u.act > 0 ? `<p><b>${esc(u.name)}</b> is dying: ${dead.pass} good, ${dead.fail} bad.</p>${btn('do:death', 'Roll a death save', 'primary')}` : `<p><b>${esc(u.name)}</b> is down.</p>${btn('end', 'End turn', 'primary')}`; }
-      return `<p><b>${guest() || heroes().length === 1 ? 'Your turn' : `${esc(u.name)}’s turn`}.</b> ${steps(u.steps)}${u.act > 0 ? ', one action' : ''}.</p>${u.act > 0 ? near : ''}${btn('end', 'End turn', u.act > 0 ? 'calm' : 'primary')}`;
+      return `<p><b>${guest() || heroes().length === 1 ? 'Your turn' : `${esc(u.name)}’s turn`}.</b> ${steps(u.steps)}${u.act > 1 ? `, ${u.act} actions` : u.act > 0 ? ', one action' : more(u) ? ', one more attack' : ''}.</p>${u.act > 0 ? near : ''}${btn('end', 'End turn', u.act > 0 ? 'calm' : 'primary')}`;
     }
     if (u.kind === 'hero' && u.hp === 0) return `<p><b>${esc(u.name)}</b> is down.${guest() ? ' A friend or the dungeon master can heal you.' : ''}</p>${guest() ? '' : btn('rest', 'Sleep until morning', 'primary')}`;
     const xp = u.kind === 'hero' && sheet(u)?.xp;
     if (world.done && u.kind === 'hero') return `<p><b>${esc(world.name)}</b> is cleared.</p>${near.replace(/<button[^>]*>Leave for the world map<\/button>/, '')}${btn('toexit', 'Leave for the world map', 'primary')}${xp ? `<a class="button calm" href="#/c/${u.charId}/play">Spend ${xp} XP</a>` : ''}`;
-    return near || `<p>${heroes().length > 1 && !guest() ? `<b>${esc(u.name)}.</b> ` : ''}Tap the floor to walk, or a door to open it.</p>${xp ? `<a class="button calm" href="#/c/${u.charId}/play">Spend ${xp} XP</a>` : ''}`;
+    const r = u.kind === 'hero' && W.roomOf(world, u), look = r && r.inside !== 'start' && !r.tried?.includes(u.id) ? btn('do:search', 'Search the room', 'calm') : '';
+    return near ? near + look : `<p>${heroes().length > 1 && !guest() ? `<b>${esc(u.name)}.</b> ` : ''}Tap the floor to walk, or a door to open it.</p>${look}${xp ? `<a class="button calm" href="#/c/${u.charId}/play">Spend ${xp} XP</a>` : ''}`;
   }
   function around(u) {
     if (u.kind !== 'hero') return '';
     const found = [];
-    for (const d of world.doors) if (d.state !== 'open' && beside(u, d)) found.push(btn(`do:door:${d.id}`, d.state === 'locked' ? 'Force the lock' : 'Open the door', 'primary'));
+    let heard = '';
+    for (const d of world.doors) if (d.state !== 'open' && !d.hidden && beside(u, d)) {
+      found.push(btn(`do:door:${d.id}`, d.state === 'locked' ? 'Force the lock' : 'Open the door', 'primary'));
+      if (!d.heard) found.push(btn(`do:listen:${d.id}`, 'Listen', 'calm'));
+      if (d.note) heard = `<p>Behind it: ${esc(d.note)}.</p>`;
+    }
     for (const p of world.props) if (W.PROPS[p.k].use && !p.used && W.far(u, p) <= 1) found.push(btn(`do:use:${p.id}`, W.PROPS[p.k].use, 'primary'));
     for (const r of world.rooms) if (r.trap?.found && !r.trap.done && W.far(u, r.trap) <= r.trap.r + 1) found.push(btn(`do:disarm:${r.id}`, 'Disarm the trap', 'primary'));
-    return found.length ? `<span class="near">${found.slice(0, 3).join('')}</span>` : '';
+    return found.length ? `<span class="near">${heard}${found.slice(0, 3).join('')}</span>` : '';
   }
   const health = (u) => { const p = pct(u.hp, u.max); return p === 100 ? 'unhurt' : p > 50 ? 'hurt' : p > 0 ? 'badly hurt' : 'down'; };
+  // An attack that is left after the action is gone.
+  const more = (u) => u.kind === 'hero' && derive(sheet(u)).attacks.some((_, i) => W.canSwing(world, u, i));
+  // Ways to deal with an enemy without a weapon, with the odds of each.
+  function talkLine(u, target) {
+    const ways = W.talksWith(world, u, target), n = W.far(u, target);
+    const list = n > 6 || W.talkedTo(world, u, target) ? [] : ways.map((k) => btn(`talk:${k}`, `${W.TALKS[k][0]} <small>${W.talkOdds(world, u, target, k).chance}%</small>`, 'primary'));
+    const why = !ways.length ? `${esc(target.name)} cannot be talked to.` : W.talkedTo(world, u, target) ? 'They have heard enough from you.' : n > 6 ? 'They are too far away to hear you.' : 'If it works they leave the fight, and everyone still gets the XP. It is easier once they are hurt.';
+    return `<p>${why}</p>${list.join('')}${n <= 1 && !(target.fx || []).some((f) => f.k === 'robbed') ? btn('steal', 'Steal', 'calm') : ''}${btn('notalk', 'Back', 'calm')}`;
+  }
   function targetLine(u, target) {
+    if (g.talk) return talkLine(u, target);
     const d = derive(sheet(u)), n = W.far(u, target);
-    const can = d.attacks.map((a, i) => ({ a, i })).filter(({ a }) => n <= (a.style === 'ranged' ? W.REACH : 1));
-    if (world.mode === 'fight' && u.act < 1) return `<p><b>${esc(target.name)}</b> is ${health(target)}. You have used your action.</p>${btn('end', 'End turn', 'primary')}`;
-    return `<p><b>${esc(target.name)}</b> is ${health(target)}${can.length ? '.' : ', and too far for your weapons.'}</p>${can.length ? can.slice(0, 3).map(({ a, i }) => btn(`hit:${i}`, esc(a.name), 'primary')).join('') : btn('closer', 'Move closer', 'primary')}${btn('tab:act', 'Abilities', 'calm')}${turn() === u ? btn('end', 'End turn', 'calm') : ''}`;
+    const can = d.attacks.map((a, i) => ({ a, i })).filter(({ a, i }) => n <= W.reachOf(world, u, a.style === 'ranged') && (world.mode !== 'fight' || W.canSwing(world, u, i)));
+    const state = W.knows(world, u, target) ? `has ${W.studied(world, target).replace(/\.$/, '')}` : `is ${health(target)}`;
+    if (world.mode === 'fight' && u.act < 1 && !can.length) return `<p><b>${esc(target.name)}</b> ${state}. You have used your action.</p>${btn('end', 'End turn', 'primary')}`;
+    return `<p><b>${esc(target.name)}</b> ${state}${can.length ? '.' : ', and too far for your weapons.'}</p>${can.length ? can.slice(0, 3).map(({ a, i }) => btn(`hit:${i}`, esc(a.name), 'primary')).join('') : btn('closer', 'Move closer', 'primary')}${btn('tab:act', 'Abilities', 'calm')}${u.act > 0 ? btn('talk', 'Talk', 'calm') : ''}${turn() === u ? btn('end', 'End turn', 'calm') : ''}`;
   }
 
   // ---------- Panels ----------
 
   function actPanel(u) {
     if (!u) return seatPanel();
+    if (u.kind === 'pet') return `<div class="self" style="--hue:${u.hue}">${face(u)}<div><h2>${esc(u.name)}</h2><small>${u.hp} of ${u.max} health. It acts by itself.</small></div></div>`;
     if (u.kind === 'foe') return foePanel(u);
     const ch = sheet(u);
     if (!ch) return '<p class="muted">Waiting for this character.</p>';
-    const d = derive(ch), ready = myTurn() && (world.mode !== 'fight' || u.act > 0) && u.hp > 0;
-    const tile = (act, pic, name, small, hue, off) => `<li><button class="tile${off ? ' spent' : ''}" style="--hue:${hue}" data-do="game:${act}"${ready ? '' : ' disabled'}>${icon(pic)}<strong>${esc(name)}</strong><small>${small}</small></button></li>`;
-    const weapons = d.attacks.map((a, i) => tile(`ready:${i}`, a.style === 'unarmed' ? 'wpn.unarmed' : a.style === 'ranged' ? 'wpn.ranged' : 'wpn.melee', a.name, `${a.dice} damage`, 190));
-    const usable = d.owned.filter((a) => a.mp || a.uses || a.atk || a.dmg || a.heal || a.save);
-    const powers = usable.map((a) => tile(`cast:${a.id}`, a.path.id, a.name, canUse(ch, a) ? [a.mp && `${a.mp} MP`, a.dmg || (a.heal && `heals ${a.heal}`)].filter(Boolean).join(', ') || 'Ready' : 'Rest first', a.path.hue, !canUse(ch, a)));
+    const d = derive(ch), turnNow = myTurn() && u.hp > 0, ready = turnNow && (world.mode !== 'fight' || u.act > 0);
+    const tile = (act, pic, name, small, hue, off, can = ready) => `<li><button class="tile${off ? ' spent' : ''}" style="--hue:${hue}" data-do="game:${act}"${can ? '' : ' disabled'}>${icon(pic)}<strong>${esc(name)}</strong><small>${small}</small></button></li>`;
+    const weapons = d.attacks.map((a, i) => tile(`ready:${i}`, a.style === 'unarmed' ? 'wpn.unarmed' : a.style === 'ranged' ? 'wpn.ranged' : 'wpn.melee', a.name, `${a.dice} damage`, 190, false, turnNow && (world.mode !== 'fight' || W.canSwing(world, u, i))));
+    const active = d.owned.filter(usable), always = d.owned.filter((a) => !usable(a) && !powerOf(a).dm), ask = d.owned.filter((a) => powerOf(a).dm);
+    const powers = active.map((a) => tile(`cast:${a.id}`, a.path.id, a.name, canUse(ch, a) ? [a.mp && `${a.mp} MP`, a.dmg || (a.heal && `heals ${a.heal}`)].filter(Boolean).join(', ') || (powerOf(a).free ? 'Free' : 'Ready') : 'Rest first', a.path.hue, !canUse(ch, a), turnNow && (world.mode !== 'fight' || u.act > 0 || W.isFree(u, a))));
+    const asks = ask.map((a) => tile(`cast:${a.id}`, a.path.id, a.name, 'Needs a dungeon master', a.path.hue, world.auto.rooms, turnNow));
     const drinks = ch.items.filter((i) => /potion.*\d+d\d+/i.test(i.name)).map((i) => tile(`drink:${i.id}`, 'cra', i.name.replace(/ *\(.*/, ''), i.name.match(/\((.*)\)/)?.[1] || '', 350));
-    const moves = world.mode === 'fight' ? [tile('do:dash', 'dex.mobility', 'Run', 'Move twice as far', 130), tile('do:dodge', 'dex.reaction', 'Dodge', 'Harder to hit', 60)] : [];
+    const moves = world.mode === 'fight' ? [tile('do:dash', 'dex.mobility', 'Run', 'Move twice as far', 130), tile('do:dodge', 'dex.reaction', 'Dodge', 'Harder to hit', 60), tile('do:hide', 'dex.stealth', 'Hide', 'Then strike first', 280)] : [];
     return `${selfHead(u, ch, d)}
       ${world.mode === 'fight' && !myTurn() ? '<p class="muted">You can act on your turn.</p>' : ''}
-      <ul class="tiles">${[...weapons, ...powers, ...drinks, ...moves].join('')}</ul>
+      <ul class="tiles">${[...weapons, ...powers, ...drinks, ...moves, ...asks].join('')}</ul>
+      ${always.length ? `<details${ui('always')}><summary>Always on (${always.length})</summary><ul class="always">${always.map((a) => `<li><strong>${esc(a.name)}</strong><small>${esc(inPlay(a))}</small></li>`).join('')}</ul></details>` : ''}
       ${turn() === u ? btn('end', 'End turn', 'primary') : ''}
       ${ch.xp && world.mode !== 'fight' ? `<a class="button calm" href="#/c/${ch.id}/traits">Learn something new, ${ch.xp} XP</a>` : ''}`;
   }
+  const pets = () => units().filter((u) => u.kind === 'pet');
   const selfHead = (u, ch, d) => `<div class="self" style="--hue:${u.hue}">${face(u)}<div><h2>${esc(u.name)}</h2><div class="bars">${bar('hp', 'Health', u.hp, u.max, u.temp ? ` +${u.temp}` : '')}${d.maxMp ? bar('mp', 'Magic', ch.mp, d.maxMp) : ''}</div></div></div>${u.conditions.length ? `<p class="notice">${u.conditions.join(', ')}</p>` : ''}`;
 
   function mePanel(u) {
@@ -457,7 +482,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     const u = units().find((x) => x.id === g.unit);
     if (u && g.page === 'unit') return unitPanel(u);
     const foes = units().filter((x) => x.kind === 'foe'), here = foes.filter((x) => W.shown(world, x)), away = foes.filter((x) => !W.shown(world, x));
-    return `${meet.block()}${heroes().length ? `<ul class="fighters">${heroes().map(unitLine).join('')}</ul>` : ''}
+    return `${meet.block()}${heroes().length ? `<ul class="fighters">${[...heroes(), ...pets()].map(unitLine).join('')}</ul>` : ''}
       ${here.length ? `<h3>Enemies here</h3><ul class="fighters">${here.map(unitLine).join('')}</ul>` : ''}
       ${here.length ? (world.mode === 'fight' ? btn('stop', 'Stop the fight', 'calm') : btn('fight', 'Start the fight', 'primary')) : ''}
       ${away.length ? `<details${ui('away')}><summary>Waiting in other rooms (${away.length})</summary><ul class="fighters">${away.map(unitLine).join('')}</ul></details>` : ''}
@@ -465,7 +490,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       ${heroes().length ? `<h3>For the whole party</h3><div class="row wrap">${btn('rest', 'Sleep until morning', 'calm')}${[1, 3, 5].map((n) => btn(`xp:${n}`, `+${n} XP`, 'calm')).join('')}</div>` : ''}${meet.begin()}`;
   }
   function unitPanel(u) {
-    const hero = u.kind === 'hero', s = hero ? null : W.foeStats(u);
+    const hero = u.kind === 'hero', s = u.kind === 'foe' ? W.foeStats(u) : null;
     return `<div class="row">${btn('everyone', '‹ Everyone', 'quiet')}${btn(`carry:${u.id}`, 'Move', 'calm')}</div>
       <div class="self" style="--hue:${u.hue}">${face(u)}<div><h2>${esc(u.name)}</h2><small>${u.hp} of ${u.max} health${u.temp ? `, ${u.temp} extra` : ''}. Armor ${u.ac}</small></div></div>
       ${s && world.turn === u.id ? attacks(u, s) : ''}
@@ -473,7 +498,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       <div class="pad ${g.pad}">${[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20].map((n) => btn(`amount:${u.id}:${n}`, n, '', ` aria-label="${g.pad === 'hurt' ? 'Hurt' : 'Heal'} ${n}"`)).join('')}</div>
       ${hero ? `<div class="row wrap"><span><b>${sheet(u)?.xp || 0} XP</b> to spend</span><span class="row">${[-5, -1, 1, 3, 5].map((n) => btn(`xpfor:${u.id}:${n}`, n > 0 ? `+${n}` : `−${-n}`, 'calm', ` aria-label="${n > 0 ? 'Give' : 'Take'} ${Math.abs(n)} XP"`)).join('')}</span></div>` : ''}
       <details${ui('cond')}><summary>Conditions${u.conditions.length ? ` (${u.conditions.length})` : ''}</summary><div class="chips">${Object.keys(CONDITIONS).map((k) => btn(`cond:${u.id}:${k}`, k, 'chip', ` aria-pressed="${u.conditions.includes(k)}"`)).join('')}</div></details>
-      ${s ? `<p class="muted">${esc(s.text)}</p>` : `<details${ui('acts')}><summary>Act for ${esc(u.name)}</summary>${actPanel(u)}</details>`}
+      ${s ? `<p class="muted">${esc(s.text)}</p>` : !hero ? '' : `<details${ui('acts')}><summary>Act for ${esc(u.name)}</summary>${actPanel(u)}</details>`}
       ${btn(`remove:${u.id}`, hero ? 'Remove from the game' : 'Remove', 'danger')}`;
   }
   const attacks = (u, s) => `<div class="row wrap">${s.attacks.map((a, i) => btn(`foehit:${i}`, `${esc(a.name)}${a.dmg ? ` <small>${a.dmg}</small>` : ''}`, 'danger')).join('')}</div>`;
@@ -570,7 +595,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     const sc = world.scene;
     set('.scene-card', sc && !master() && g.read !== sc.text ? `<h2>${esc(sc.name)}</h2><p>${esc(sc.text)}</p>${btn('heard', 'Close', 'primary')}` : '');
     pop();
-    const u = actor(), moving = u && myTurn() && u.hp > 0 && !g.placing && !g.aim && world.mode === 'fight' && u.steps > 0 && (u.kind === 'hero' || !world.auto.foes);
+    const u = actor(), moving = u && myTurn() && u.hp > 0 && !g.placing && !g.aim && world.mode === 'fight' && u.steps > 0 && !plays(u);
     const aim = g.aim?.aim, near = aim && aim.at !== 'spot' ? units().filter((x) => W.far(u, x) <= aim.range && (aim.at === 'foe' ? x.kind === 'foe' && x.hp > 0 : x.kind === 'hero') && W.sees(world, u, x)) : [];
     board.show(world, { master: master(), unit: g.unit || u?.id, targets: aim ? near.map((x) => x.id) : g.target ? [g.target] : [], ways: moving ? [...W.reach(world, u, u.steps).values()].filter((c) => c.n && !c.taken) : null, pick: null, marks: world.vote?.kind === 'door' ? meet.marks() : [] });
   }
@@ -689,8 +714,11 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     hit(i) { const target = g.target; send({ do: 'attack', unit: actor().id, i: +i, target }); g.target = null; },
     closer() { const u = actor(), t = units().find((x) => x.id === g.target); const c = t && W.toward(world, u, [t], world.mode === 'fight' ? u.steps : Infinity); if (c) send({ do: 'move', unit: u.id, x: c.x, y: c.y }); else note('You cannot get any closer.'); },
     // A weapon goes straight to the enemy already tapped, if there is one.
-    ready(i) { const u = actor(), a = derive(sheet(u)).attacks[+i]; aimWith({ a, i: +i, aim: { at: 'foe', range: a.style === 'ranged' ? W.REACH : 1 } }); },
-    cast(id) { const a = ABILITIES.get(id), aim = W.aimOf(a), u = actor(); if (['self', 'party', 'burst'].includes(aim.at)) { showMap(); send({ do: 'ability', unit: u.id, id }); } else aimWith({ a, aim }); },
+    ready(i) { const u = actor(), a = derive(sheet(u)).attacks[+i]; aimWith({ a, i: +i, aim: { at: 'foe', range: W.reachOf(world, u, a.style === 'ranged') } }); },
+    talk(how) { if (!how) { g.talk = true; paint(); return; } g.talk = false; send({ do: 'talk', unit: actor().id, target: g.target, how }); },
+    notalk() { g.talk = false; paint(); },
+    steal() { g.talk = false; send({ do: 'steal', unit: actor().id, target: g.target }); },
+    cast(id) { const a = ABILITIES.get(id), u = actor(), aim = W.aimOf(a, world, u), alone = aim.at === 'friend' && !units().some((x) => x.kind === 'hero' && x !== u); if (powerOf(a).dm || alone || !['foe', 'friend', 'spot'].includes(aim.at)) { showMap(); send({ do: 'ability', unit: u.id, id, ...(alone ? { target: u.id } : {}) }); } else aimWith({ a, aim }); },
     drink(id) { send({ do: 'drink', unit: actor().id, id }); },
     toexit() { const u = actor(), p = world.props.find((x) => x.k === 'exit'); if (p) goAnd(u, p, { do: 'use', unit: u.id, id: p.id }); },
     unaim() { g.aim = null; paint(); },
