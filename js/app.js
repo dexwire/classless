@@ -6,6 +6,7 @@ import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
 import { icon } from './icons.js';
 import { store, find, add, remove, touch, clean, cleanItem, newId } from './store.js';
+import { dungeonMaster, DM_TABS } from './dm.js';
 import { cloud, start as startCloud, signIn, signOut } from './cloud.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -41,6 +42,9 @@ function record({ label, total, detail, dice = [], natural, crit, note, follow =
   }
   renderTray();
   renderResult();
+  // Rolls stay until dismissed. Short notices get out of the way by themselves.
+  const notice = ui.last;
+  if (total === undefined && !ui.sheet && ui.page === 'dm') setTimeout(() => { if (ui.last === notice) { ui.last = null; renderResult(); } }, 6000);
 }
 
 // The dice tray's advantage switch applies to the next d20 only.
@@ -53,7 +57,7 @@ function check(label, mod, mode = 0, extra = {}) {
 }
 
 const enough = (r) => (r.total >= 20 ? 'Enough for something hard (20).' : r.total >= 15 ? 'Enough for something tricky (15).' : r.total >= 10 ? 'Enough for something easy (10).' : 'Not enough for something easy (10).');
-const task = { note: (r) => `${enough(r)} Your game master has the last word.` };
+const task = { note: (r) => `${enough(r)} Your dungeon master has the last word.` };
 const toHit = (r) => (r.natural === 20 ? 'Always hits, and the damage dice are doubled.' : r.natural === 1 ? 'Always misses.' : `Hits any enemy whose armor is ${r.total} or lower.`);
 
 function rollDamage(label, dice, type, crit, bonus = 0) {
@@ -127,11 +131,16 @@ const STATUS = {
   offline: ['Offline, saved here', 'warn'], expired: ['Sign in again', 'call'], error: ['Not saved online', 'warn'],
 };
 
+// Switches between playing a character and running the game, and comes back to
+// the page that was open on each side.
+const lastPage = { play: '#/', dm: '#/dm/fight' };
+const side = () => (ui.page === 'dm' ? `<a class="button primary side" href="${lastPage.play}">${icon('r.Human')}<span>Player</span></a>` : `<a class="button primary side" href="${lastPage.dm}">${icon('t.dm')}<span>Dungeon master</span></a>`);
+
 function topbar() {
   const [label, tone] = store.saveFailed ? ['Not saved', 'warn'] : STATUS[cloud.status];
   return `<header class="topbar">
     <a class="wordmark" href="#/">Classless</a>
-    <span class="topbar-end"><button class="help" data-do="help">How to play</button><button class="status ${tone}" data-do="account">${label}</button></span>
+    <span class="topbar-end"><button class="help" data-do="help"><span class="wide">How to play</span><span class="narrow">Help</span></button><button class="status ${tone}" data-do="account">${label}</button>${side()}</span>
   </header>`;
 }
 
@@ -286,7 +295,7 @@ function renderSheet() {
   const ch = ui.page === 'character' ? current() : null;
   const [type, id] = ui.sheet || [];
   const d = ch && ui.sheet ? R.derive(ch) : null;
-  const body = !d ? '' : type === 'health' ? healthCard(ch, d) : type === 'attack' ? attackCard(ch, d, +id) : abilityCard(ch, d, ABILITIES.get(id));
+  const body = type === 'dm' && ui.page === 'dm' ? dm.card(id) : !d ? '' : type === 'health' ? healthCard(ch, d) : type === 'attack' ? attackCard(ch, d, +id) : abilityCard(ch, d, ABILITIES.get(id));
   if (!body) { ui.sheet = null; if (box.open) box.close(); return; }
   const focus = box.contains(document.activeElement) ? document.activeElement : null;
   const act = focus?.dataset.do;
@@ -317,11 +326,11 @@ function rolls(ch, d) {
     <p class="muted">The number is added to your roll. It goes up by 1 for every two abilities you learn there.</p>
   </section>
   <div class="col">
-  ${fold('saves', 'Resisting danger', `<p>When something happens to you, like a trap, a spell or poison, your game master tells you which of these to roll.</p>
+  ${fold('saves', 'Resisting danger', `<p>When something happens to you, like a trap, a spell or poison, your dungeon master tells you which of these to roll.</p>
     <div class="chips">${d.saves.map((s) => `<button class="chip${s.trained ? ' trained' : ''}" data-do="save:${s.key}">${s.name} <b>${signed(s.mod)}</b>${modeMark(s.mode)}</button>`).join('')}</div>
     <p class="muted">Learn 4 abilities under one of these and you get better at resisting with it.</p>
   `)}
-  ${fold('conditions', 'Conditions', `<p>Tap one when your game master says it affects you. Your rolls change to match.</p>
+  ${fold('conditions', 'Conditions', `<p>Tap one when your dungeon master says it affects you. Your rolls change to match.</p>
     <div class="chips">${Object.keys(R.CONDITIONS).map((c) => `<button class="chip" aria-pressed="${ch.conditions.includes(c)}" data-do="condition:${c}">${c}</button>`).join('')}</div>
     ${ch.conditions.length ? `<ul class="passives">${ch.conditions.map((c) => `<li><strong>${c}</strong> ${R.CONDITIONS[c].text}</li>`).join('')}</ul>` : ''}
   `)}
@@ -354,7 +363,7 @@ function traits(ch, d) {
     <div class="row wrap"><button class="primary" data-do="learn:${steps[0].id}"${ch.xp < steps[0].cost ? ' disabled' : ''}>Learn ${steps[0].name}</button><button class="quiet" data-do="show:${goal.id}">Show me</button><button class="quiet" data-do="cleargoal">Clear goal</button></div></section>` : ''}
   <section class="grow" aria-label="Choose an ability">${ui.query.trim() ? results(ch) : tree(ch)}</section>
   <section class="aside">
-    <div class="panel"><h2>${ch.xp} XP to spend</h2><p>Your game master hands out XP as you play. Add it here.</p>${xpForm()}
+    <div class="panel"><h2>${ch.xp} XP to spend</h2><p>Your dungeon master hands out XP as you play. Add it here.</p>${xpForm()}
       ${d.nextRank ? `<p class="muted">Spend ${d.nextRank[0] - d.spent} more XP and your skill bonus rises to +${d.nextRank[1]}.</p>` : ''}</div>
     <div class="panel"><label class="search">Know what you want?<input type="search" data-input="query" data-keep="query" value="${esc(ui.query)}" placeholder="Search, like “heal”" autocomplete="off" /></label>
       <div class="chips ideas">${IDEAS.map((w) => `<button class="chip" data-do="idea:${w}" aria-pressed="${ui.query === w}">${w}</button>`).join('')}</div></div>
@@ -571,12 +580,12 @@ function dialog(title, body) {
 }
 
 const HELP = `<ol class="how">
-  <li>${icon('cha')}<p><b>One of you is the game master.</b> They tell the story and play everyone you meet. The rest of you play one character each.</p></li>
+  <li>${icon('cha')}<p><b>One of you is the dungeon master.</b> They tell the story and play everyone you meet. The rest of you play one character each.</p></li>
   <li>${icon('start')}<p><b>Say what you want to do.</b> “I climb the wall.” “I ask the guard about the key.” If it is easy, it just happens.</p></li>
   <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Rolls page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
   <li>${icon('wpn')}<p><b>In a fight, take turns.</b> Move, then do one thing: tap it on the Abilities page. To hit, your roll must reach the enemy’s armor. Then roll damage.</p></li>
   <li>${icon('con')}<p><b>At 0 health you fall.</b> Friends can heal you. Resting brings your health and magic back. Tap your health bar to change it or rest.</p></li>
-  <li>${icon('mag')}<p><b>Spend XP to grow.</b> The game master hands it out as you play. On the Grow page, buy any ability you like.</p></li>
+  <li>${icon('mag')}<p><b>Spend XP to grow.</b> The dungeon master hands it out as you play. On the Grow page, buy any ability you like.</p></li>
 </ol><div class="dialog-end"><button class="primary" data-do="close">Got it</button></div>`;
 
 function accountDialog() {
@@ -602,13 +611,14 @@ function render() {
   const range = keep && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
   const ch = ui.page === 'character' ? current() : null;
   if (ui.page === 'character' && !ch) { location.hash = '#/'; return; }
-  document.title = ch ? `${ch.name} · Classless` : 'Classless';
-  document.body.className = ch ? 'on-character' : 'on-home';
-  app.innerHTML = ch ? character(ch) : home();
+  const master = ui.page === 'dm';
+  document.title = ch ? `${ch.name} · Classless` : master ? 'Dungeon master · Classless' : 'Classless';
+  document.body.className = ch || master ? 'on-character' : 'on-home';
+  app.innerHTML = ch ? character(ch) : master ? dm.page(topbar(), d20icon) : home();
   // Rebuilding the page drops focus, so put it back for keyboard users.
   const again = keep ? app.querySelector(`[data-keep="${keep}"]`) : act ? [...app.querySelectorAll('[data-do]')].find((e) => e.dataset.do === act) : null;
   again?.focus({ preventScroll: true });
-  if (again && range) again.setSelectionRange(...range);
+  if (again && range) { try { again.setSelectionRange(...range); } catch { /* number fields have no selection */ } }
   if (ui.sheet || $('#sheet').open) { renderSheet(); renderResult(); }
 }
 
@@ -617,7 +627,9 @@ function go() {
   const before = `${ui.page}${ui.id}${ui.tab}`;
   if (m && m[1] !== ui.id) Object.assign(ui, { trail: null, pick: null, query: '' });
   if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: TABS.some(([k]) => k === m[2]) ? m[2] : 'play' });
+  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_TABS.some(([k]) => k === tab) ? tab : 'fight' }); }
   else Object.assign(ui, { page: 'home', id: null });
+  lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
   if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
 }
@@ -687,7 +699,10 @@ const change = {
   },
 };
 
+const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult });
+
 const act = {
+  dm: (...args) => dm.run(...args),
   open(type, id) { openSheet(type, id); },
   health() { openSheet('health'); },
   shut() { $('#sheet').close(); },
@@ -788,6 +803,7 @@ document.addEventListener('submit', (event) => {
   const name = event.target.dataset.form;
   if (!name) return;
   event.preventDefault();
+  if (name.startsWith('dm:')) { const [, form, id] = name.split(':'); dm.form(form, id, new FormData(event.target), event.submitter?.value); return; }
   const ch = current();
   const needsCharacter = ['hp', 'xp', 'item'].includes(name);
   if (needsCharacter && !ch) return;
@@ -801,7 +817,8 @@ document.addEventListener('submit', (event) => {
 });
 
 document.addEventListener('input', (event) => {
-  const [kind, key] = (event.target.dataset.input || '').split(':');
+  const [kind, key, ...more] = (event.target.dataset.input || '').split(':');
+  if (kind === 'dm') { dm.input([key, ...more], event.target); return; }
   if (kind === 'pool') { ui.pool = event.target.value; return; }
   if (kind === 'query') { ui.query = event.target.value; render(); return; }
   const ch = current();
@@ -812,6 +829,7 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', async (event) => {
   const { change: kind, input } = event.target.dataset;
+  if (kind?.startsWith('dm:')) { dm.changed(kind.split(':').slice(1), event.target); return; }
   if (kind === 'kind') { ui.itemKind = event.target.value; const typed = $('[data-keep="item-name"]').value; render(); $('[data-keep="item-name"]').value = typed; }
   if (kind === 'common' && event.target.value !== '') {
     const [name, data] = COMMON_ITEMS[+event.target.value];
@@ -827,6 +845,7 @@ document.addEventListener('change', async (event) => {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
+      if (data?.classlessTable) { dm.run('bringin', data); location.hash = '#/dm/fight'; record({ label: 'Your game is ready', note: 'Undo brings back what was here before.' }); return; }
       const list = (Array.isArray(data) ? data : [data]).filter((c) => c && typeof c === 'object' && typeof c.name === 'string');
       if (!list.length) throw new Error('No characters in this file');
       list.slice(0, 100).forEach((c) => add(clean(c)));
@@ -842,14 +861,21 @@ document.addEventListener('change', async (event) => {
 });
 
 document.addEventListener('toggle', (event) => { const id = event.target.dataset?.fold; if (id) { if (event.target.open) ui.open.add(id); else ui.open.delete(id); } }, true);
-$('#sheet').addEventListener('close', () => { ui.sheet = null; ui.last = null; renderResult(); });
+$('#sheet').addEventListener('close', () => {
+  // An action that closed the card itself may have a result to show.
+  if (!ui.sheet) return;
+  ui.sheet = null; ui.last = null; renderResult(); });
 $('#sheet').addEventListener('click', (event) => { if (event.target === event.currentTarget) event.currentTarget.close(); });
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ui.tray) act.tray(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && ui.tray) act.tray();
+  // Typed turn orders sort themselves on Enter or with the next tap.
+  if (event.key === 'Enter' && event.target.dataset?.input?.startsWith('dm:init')) render();
+});
 addEventListener('hashchange', go);
 matchMedia('(min-width: 1100px)').addEventListener('change', renderTray);
 
 // Another tab saved, so show its version instead of overwriting it.
-addEventListener('storage', (event) => { if (event.key === store.key) location.reload(); });
+addEventListener('storage', (event) => { if (event.key === store.key || event.key === dm.key()) location.reload(); });
 
 go();
 renderTray();

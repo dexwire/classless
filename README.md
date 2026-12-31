@@ -9,6 +9,7 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Every choice opens three more.** Pick Body, Mind or Power, then keep choosing until you reach a path.
 - **Paths** open with one ability, then split into three branches, and each branch splits into three again. The first step costs 1 XP, the second 2 and the third 3. Knowing any 6 opens the path's mastery for 5 XP. You can learn them all.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
+- **The dungeon master** switches sides with the button at the top right: a fight tracker, enemies, a dungeon builder, quick ideas and notes. These are saved on the device, not online.
 - **Trading back** a trait is only possible while resting.
 
 ## The code
@@ -21,6 +22,9 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | `js/tree.js` | How the choices are grouped in threes |
 | `js/rules.js` | How scores, attacks, rests and learning work |
 | `js/dice.js`, `js/dieshape.js` | Rolling dice, and drawing each one in its real shape |
+| `js/dm.js`, `js/campaign.js` | The dungeon master's pages, and the fight, players, maps and notes behind them |
+| `js/bestiary.js` | Every enemy, as editable text |
+| `js/dungeon.js`, `js/ideas.js` | Rolling up dungeons, loot, traps, people and places |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
 | `js/app.js`, `css/app.css` | The pages |
 | `server/` | The SpacetimeDB database, and the source of `vendor/cloud.js` |

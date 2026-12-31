@@ -326,7 +326,7 @@ See the Weave | See magic as colored light, through walls and pockets. |
 Curse Breaker | Lift a curse from a person or an object. | 1/day
 Rewrite the Rules | Change one detail of a spell cast near you, such as its target or shape. | 1/day, expert:Arcana
 # Lore | You read about this once | History | Linguist | Monster Lore | Scholarship
-Well Read | Ask the game master for one true fact about a place, people or legend. | 2/rest
+Well Read | Ask the dungeon master for one true fact about a place, people or legend. | 2/rest
 Quick Study | After a night with a book, gain proficiency in its subject for a day. | 1/day
 Polyglot | You read and speak every common language. |
 Codebreaker | Crack ciphers, dead languages and magical writing given ten minutes. | expert:History
@@ -369,7 +369,7 @@ Bomb Sense | Set off a trap from a safe distance. | 2/rest
 Turn It Around | Reset a trap so that it works for you. | 2/rest
 Footage | Know who was last in a room, and when. | 2/rest
 Hidden Compartment | Find every false bottom, secret drawer and hollow wall. | adv:Investigation
-Case Closed | Name the culprit. Your game master tells you if you are right. | 1/day
+Case Closed | Name the culprit. Your dungeon master tells you if you are right. | 1/day
 # Planning | You saw this coming | Investigation | Contingency | Sabotage | Preparation
 Packed for This | You happen to be carrying one ordinary item you need. | 2/rest
 Study the Route | Pick a place you will visit. Know its layout and guards. | 1/day
