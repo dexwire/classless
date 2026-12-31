@@ -112,6 +112,10 @@ const ARMOR = [0, 11, 12, 13, 14, 15, 15, 16, 17, 18, 19];
 const AIM = [0, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11];
 // How much of a fight one of these is. A new character counts as 1.
 export const WEIGHT = [0, 1, 2, 3, 5, 7, 10, 14, 19, 26, 36];
+// What everyone in the room gets when one of these falls: 1 for weak enemies, 2 for
+// tougher ones, 3 for dangerous ones and 5 for a boss.
+export const STEPS = [['Weak', 1, 2], ['Tougher', 3, 5], ['Dangerous', 6, 10]];
+export const xpFor = (danger, boss = false) => (boss ? 5 : STEPS.findIndex(([, , hi]) => danger <= hi) + 1);
 // Damage and numbers for an enemy that somebody makes up on the spot.
 export const DEFAULT_DAMAGE = ['', '1d6', '1d8+1', '1d10+2', '2d6+3', '2d8+4', '2d10+5', '3d8+5', '4d8+6', '4d10+7', '5d10+8'];
 export const typical = (danger) => ({ hp: HEALTH[danger], ac: ARMOR[danger] });

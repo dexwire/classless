@@ -203,3 +203,21 @@ test('every way off a floor is also the way back', () => {
   const home = w.level; W.travel(w, 'forest'); assert.equal(w.place, 'forest');
   go(w, w.props.find((x) => x.k === 'portal' && x.to)); assert.equal(w.level, home);
 });
+
+test('a fallen enemy gives XP once to everyone in its room', () => {
+  const w = world();
+  const [a, b] = w.units, xp = (u) => w.sheets[u.charId].xp;
+  const room = w.rooms[0];
+  const drop = (danger, boss) => { const f = W.addFoe(w, 'goblin', { x: room.x + 2, y: room.y + 2 }, boss); f.danger = danger; W.master.hurt(w, f.id, 999); W.master.hurt(w, f.id, 999); return f; };
+  for (const [danger, boss, n] of [[1, false, 1], [2, false, 1], [3, false, 2], [5, false, 2], [6, false, 3], [10, false, 3], [2, true, 5]]) {
+    const was = [xp(a), xp(b)]; drop(danger, boss);
+    assert.deepEqual([xp(a), xp(b)], [was[0] + n, was[1] + n], `danger ${danger}`);
+  }
+  // Somebody in another room gets nothing, unless the kill is theirs.
+  w.rooms.push({ ...room, id: 'far', x: room.x + 40, trap: null }); b.x += 40;
+  const was = [xp(a), xp(b)]; drop(1);
+  assert.deepEqual([xp(a), xp(b)], [was[0] + 1, was[1]]);
+  assert.match(w.log.filter((l) => /XP/.test(l.text)).at(-1).text, /^ann gets 1 XP/i);
+  w.mode = 'fight'; w.turn = b.id; w.order = [a.id, b.id]; drop(3);
+  assert.deepEqual([xp(a), xp(b)], [was[0] + 3, was[1] + 2]);
+});

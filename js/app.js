@@ -359,11 +359,6 @@ function rolls(ch, d) {
   </div>`;
 }
 
-const xpForm = () => `<form class="amount" data-form="xp">
-  <input name="amount" type="number" inputmode="numeric" min="1" max="999" value="1" aria-label="XP amount" />
-  <button name="act" value="add">Add XP</button><button name="act" value="take">Remove XP</button>
-</form>`;
-
 const matches = (a, words) => {
   const hay = `${a.name} ${a.text} ${a.path.name} ${a.path.branches.map((b) => b.label).join(' ')} ${a.path.disc.name} ${a.dmgType || ''} ${a.heal ? 'heal' : ''}`.toLowerCase();
   return words.every((w) => hay.includes(w));
@@ -381,7 +376,7 @@ function traits(ch, d) {
     <div class="row wrap"><button class="primary" data-do="learn:${steps[0].id}"${ch.xp < steps[0].cost ? ' disabled' : ''}>Learn ${steps[0].name}</button><button class="quiet" data-do="show:${goal.id}">Show me</button><button class="quiet" data-do="cleargoal">Clear goal</button></div></section>` : ''}
   <section class="grow" aria-label="Choose an ability">${ui.query.trim() ? results(ch) : tree(ch)}</section>
   <section class="aside">
-    <div class="panel"><h2>Add XP</h2><p>Your dungeon master hands out XP as you play. Add it here.</p>${xpForm()}
+    <div class="panel"><h2>${ch.xp} XP to spend</h2><p>Every enemy that falls in your room gives you XP by itself: 1 to 3, or 5 for a boss. Your dungeon master can give you more.</p>
       ${d.nextRank ? `<p class="muted">Spend ${d.nextRank[0] - d.spent} more XP and your skill bonus rises to +${d.nextRank[1]}.</p>` : ''}</div>
     <div class="panel"><label class="search">Know what you want?<input type="search" data-input="query" data-keep="query" value="${esc(ui.query)}" placeholder="Search, like “heal”" autocomplete="off" /></label>
       <div class="chips ideas">${IDEAS.map((w) => `<button class="chip" data-do="idea:${w}" aria-pressed="${ui.query === w}">${w}</button>`).join('')}</div></div>
@@ -606,7 +601,7 @@ const HELP = `<ol class="how">
   <li>${icon('k.roll')}<p><b>If it could go wrong, roll.</b> On the Character page, tap the closest match. The app rolls a 20-sided die and adds your bonus. You need about 10 for something easy, 15 for tricky and 20 for hard.</p></li>
   <li>${icon('wpn')}<p><b>In a fight, take turns.</b> Move, then do one thing: tap it on the Abilities page. To hit, your roll must reach the enemy’s armor. Then roll damage.</p></li>
   <li>${icon('con')}<p><b>At 0 health you fall.</b> Friends can heal you. Resting brings your health and magic back. Tap your health bar to change it or rest.</p></li>
-  <li>${icon('mag')}<p><b>Spend XP to grow.</b> The dungeon master hands it out as you play. Below your abilities, buy any new one you like.</p></li>
+  <li>${icon('mag')}<p><b>Spend XP to grow.</b> Every enemy that falls in your room gives you some: 1 to 3, or 5 for a boss. Below your abilities, buy any new one you like.</p></li>
 </ol><div class="dialog-end"><button class="primary" data-do="close">Got it</button></div>`;
 
 function accountDialog() {
@@ -845,10 +840,6 @@ const forms = {
     else if (how === 'heal') R.heal(ch, n);
     else ch.temp = Math.max(ch.temp, n); // temporary HP never stacks
   },
-  xp(data, how, ch) {
-    const n = Math.max(0, Math.min(999, Math.trunc(+data.get('amount')) || 0));
-    ch.xp = Math.max(0, Math.min(9999, ch.xp + (how === 'take' ? -n : n)));
-  },
   item(data, how, ch) { giveItem(ch, Object.fromEntries(data)); },
   pool(data) {
     const r = D.roll(data.get('pool') || 'd20');
@@ -875,7 +866,7 @@ document.addEventListener('submit', (event) => {
   if (name.startsWith('game:')) { game.form(name.slice(5), event.target); return; }
   if (name.startsWith('dm:')) { const [, form, id] = name.split(':'); dm.form(form, id, new FormData(event.target), event.submitter?.value); return; }
   const ch = current();
-  const needsCharacter = ['hp', 'xp', 'item'].includes(name);
+  const needsCharacter = ['hp', 'item'].includes(name);
   if (needsCharacter && !ch) return;
   const amount = event.target.elements.amount?.value;
   forms[name](new FormData(event.target), event.submitter?.value, ch);

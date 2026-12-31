@@ -348,7 +348,8 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       return `<p><b>${guest() || heroes().length === 1 ? 'Your turn' : `${esc(u.name)}’s turn`}.</b> ${steps(u.steps)}${u.act > 0 ? ', one action' : ''}.</p>${u.act > 0 ? near : ''}${btn('end', 'End turn', u.act > 0 ? 'calm' : 'primary')}`;
     }
     if (u.kind === 'hero' && u.hp === 0) return `<p><b>${esc(u.name)}</b> is down.${guest() ? ' A friend or the dungeon master can heal you.' : ''}</p>${guest() ? '' : btn('rest', 'Sleep until morning', 'primary')}`;
-    return near || `<p>${heroes().length > 1 && !guest() ? `<b>${esc(u.name)}.</b> ` : ''}Tap the floor to walk, or a door to open it.</p>`;
+    const xp = u.kind === 'hero' && sheet(u)?.xp;
+    return near || `<p>${heroes().length > 1 && !guest() ? `<b>${esc(u.name)}.</b> ` : ''}Tap the floor to walk, or a door to open it.</p>${xp ? `<a class="button calm" href="#/c/${u.charId}/play">Spend ${xp} XP</a>` : ''}`;
   }
   function around(u) {
     if (u.kind !== 'hero') return '';
@@ -467,6 +468,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       ${s && world.turn === u.id ? attacks(u, s) : ''}
       <div class="switch" role="group" aria-label="Hurt or heal">${[['hurt', 'Hurt'], ['mend', 'Heal']].map(([k, n]) => btn(`pad:${k}`, n, '', ` aria-pressed="${g.pad === k}"`)).join('')}</div>
       <div class="pad ${g.pad}">${[1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20].map((n) => btn(`amount:${u.id}:${n}`, n, '', ` aria-label="${g.pad === 'hurt' ? 'Hurt' : 'Heal'} ${n}"`)).join('')}</div>
+      ${hero ? `<div class="row wrap"><span><b>${sheet(u)?.xp || 0} XP</b> to spend</span><span class="row">${[-5, -1, 1, 3, 5].map((n) => btn(`xpfor:${u.id}:${n}`, n > 0 ? `+${n}` : `−${-n}`, 'calm', ` aria-label="${n > 0 ? 'Give' : 'Take'} ${Math.abs(n)} XP"`)).join('')}</span></div>` : ''}
       <details${ui('cond')}><summary>Conditions${u.conditions.length ? ` (${u.conditions.length})` : ''}</summary><div class="chips">${Object.keys(CONDITIONS).map((k) => btn(`cond:${u.id}:${k}`, k, 'chip', ` aria-pressed="${u.conditions.includes(k)}"`)).join('')}</div></details>
       ${s ? `<p class="muted">${esc(s.text)}</p>` : `<details${ui('acts')}><summary>Act for ${esc(u.name)}</summary>${actPanel(u)}</details>`}
       ${btn(`remove:${u.id}`, hero ? 'Remove from the game' : 'Remove', 'danger')}`;
@@ -742,6 +744,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     stop() { change((w) => W.master.stop(w)); },
     rest() { change((w) => W.master.rest(w)); },
     xp(n) { change((w) => W.master.xp(w, +n)); },
+    xpfor(id, n) { change((w) => W.master.xp(w, +n, id)); },
     playfoe() { const id = world.turn; const go = () => { if (world.turn !== id) return; W.foeStep(world); after(); if (world.turn === id) setTimeout(go, board.wait() + 400); }; go(); },
     foehit(i) { const u = turn(), a = W.foeStats(u).attacks[+i]; aimWith({ a, i: +i, aim: { at: 'foe', range: a.save ? 6 : a.far ? W.REACH : 1 } }); },
     scene(n) { const s = C.getTable().story; s.at = num(s.at + +n, 0, s.scenes.length - 1); C.saveTable(); paint(); },

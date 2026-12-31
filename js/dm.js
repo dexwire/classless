@@ -5,7 +5,7 @@ import { icon, addIcons } from './icons.js';
 import pictures from './dmicons.js';
 import * as D from './dice.js';
 import { CONDITIONS } from './rules.js';
-import { DANGER, DEFAULT_DAMAGE, KINDS, parseAttack, typical } from './bestiary.js';
+import { DANGER, DEFAULT_DAMAGE, KINDS, STEPS, parseAttack, typical, xpFor } from './bestiary.js';
 import { RACES } from './sigil.js';
 import { MOODS, STORIES } from './stories.js';
 import { IDEAS } from './ideas.js';
@@ -90,11 +90,10 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   function enemies() {
     const n = T().foes.length;
     const list = matches(dm.query).sort((a, b) => a.danger - b.danger);
-    const steps = [['Weak', 1, 2], ['Tougher', 3, 5], ['Dangerous', 6, 10]];
     return `<div class="fight-bar"><p>${n ? `<b>${count(n)}</b> <small>in the fight</small>` : '<b>Tap an enemy</b>'}</p><a class="button primary large" href="#/dm/fight">${n ? 'To the fight' : 'Back'}</a></div>
       <div class="search-line"><input type="search" data-input="dm:query" data-keep="dm-query" value="${esc(dm.query)}" placeholder="Search" aria-label="Search enemies" autocomplete="off" />
       <select data-change="dm:kind" aria-label="Kind of enemy">${['', ...(T().own.length ? ['Yours'] : []), ...KINDS.map((k) => k.name)].map((k) => `<option value="${k}"${dm.kind === k ? ' selected' : ''}>${k || 'Every kind'}</option>`).join('')}</select></div>
-      ${steps.map(([name, lo, hi]) => { const some = list.filter((e) => e.danger >= lo && e.danger <= hi); return some.length ? `<section class="group"><h2>${name}</h2><ul class="tiles">${some.map((e) => `<li><button class="tile" style="--hue:${e.hue}" data-do="dm:card:${e.id}">${beast(e.id)}<strong>${esc(e.name)}</strong></button></li>`).join('')}</ul></section>` : ''; }).join('') || '<p class="muted">Nothing matches.</p>'}
+      ${STEPS.map(([name, lo, hi]) => { const some = list.filter((e) => e.danger >= lo && e.danger <= hi); return some.length ? `<section class="group"><h2>${name}, ${xpFor(lo)} XP</h2><ul class="tiles">${some.map((e) => `<li><button class="tile" style="--hue:${e.hue}" data-do="dm:card:${e.id}">${beast(e.id)}<strong>${esc(e.name)}</strong></button></li>`).join('')}</ul></section>` : ''; }).join('') || '<p class="muted">Nothing matches.</p>'}
       ${btn('card:@own', 'Make your own enemy', 'calm')}`;
   }
 
@@ -109,7 +108,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   const resist = (who, s) => `<h3>Resisting your players</h3><div class="chips">${Object.entries(s.resists).map(([k, n]) => btn(`resist:${who}:${k}`, `${SCORES[k].slice(0, 3)} ${signed(n)}`, 'chip', ` aria-label="Resist with ${SCORES[k]}"`)).join('')}</div>`;
 
   function enemyCard(e) {
-    return `<div style="--hue:${e.hue}"><div class="sheet-head">${beast(e.id)}<div><h2 id="sheet-title" tabindex="-1" autofocus>${esc(e.name)}</h2><small>Danger ${e.danger} of 10</small></div></div>
+    return `<div style="--hue:${e.hue}"><div class="sheet-head">${beast(e.id)}<div><h2 id="sheet-title" tabindex="-1" autofocus>${esc(e.name)}</h2><small>Danger ${e.danger} of 10, worth ${xpFor(e.danger)} XP</small></div></div>
       <p>${esc(e.text)}</p>
       <p class="muted">${e.hp} health, armor ${e.ac}${e.moves ? `, ${e.moves}` : ''}. ${e.attacks.map((a) => `${esc(a.name)}${a.dmg ? ` ${a.dmg}` : ''}`).join(', ')}.</p></div>
       <h3>How many?</h3><div class="pad five">${[1, 2, 3, 4, 5].map((n) => btn(`add:${e.id}:${n}`, n, 'primary')).join('')}</div>
@@ -300,7 +299,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
         <li>${icon('cha')}<p><b>Tap the option closest to what they say.</b> It tells you what happens. If they do something else, decide what makes sense.</p></li>
         <li>${icon('k.roll')}<p><b>“Insight 12” means one player rolls that skill</b> and needs 12 or more. For anything else, use 10 for easy, 15 for tricky and 20 for hard.</p></li>
         <li>${icon('t.fight')}<p><b>In a fight, enemies play themselves.</b> The map shows whose turn it is. To move and attack with them yourself, tap the paintbrush and turn that off.</p></li>
-        <li>${icon('start')}<p><b>Give XP at the end.</b> It is how players learn new abilities.</p></li></ol>
+        <li>${icon('start')}<p><b>Defeated enemies give XP by themselves.</b> Everyone in the room gets 1 for a weak enemy, 2 for a tougher one, 3 for a dangerous one and 5 for a boss. For good ideas and stories, add more under Everyone.</p></li></ol>
       <details><summary>How a fight works</summary><ul class="facts"><li>Highest number goes first.</li><li>On a turn: move, and do one thing.</li><li>An attack hits if the roll is the target’s armor or more. A natural 20 doubles the dice. A natural 1 misses.</li><li>To resist, the target rolls. If they reach the number, they usually take half.</li><li>A player at 0 health rolls a death save each turn. Three successes and they are stable, three failures and they die.</li><li>A short rest gives back half of health and magic. A long rest gives back everything.</li></ul></details>
       <details><summary>What conditions do</summary><dl class="defs">${Object.entries(CONDITIONS).map(([k, x]) => `<div><dt>${k}</dt><dd>${x.text}</dd></div>`).join('')}</dl></details>
       <div class="dialog-end"><button class="primary" data-do="close">Got it</button></div>`;
@@ -385,10 +384,11 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
     resist(id, key) { const c = C.anyone(id); check(`${c.name} resists with ${SCORES[key]}`, C.statsOf(c).resists[key]); },
     finish() {
       const hard = C.difficulty();
+      const worth = T().foes.filter((f) => f.hp <= 0).reduce((sum, f) => sum + xpFor(C.enemy(f.ref).danger, f.boss), 0);
       if (!T().foes.some((f) => f.hp < f.max) && !T().round) { run('end', 0); return; }
       const linked = T().party.map(C.view).filter((v) => v.sheet);
-      dialog('The fight is over', `<p>${hard ? `${{ Easy: 'An easy', Fair: 'A fair', Hard: 'A hard', Deadly: 'A deadly' }[hard.name]} fight. About <b>${hard.xp} XP</b> each feels right.` : ''} ${linked.length ? `${esc(linked.map((v) => v.name).join(', '))} will get it straight away.` : ''} ${linked.length < T().party.length || !linked.length ? 'Players on their own phones add it themselves.' : ''}</p>
-        <div class="chips">${[0, 1, 2, 3, 4, 5].map((n) => btn(`end:${n}`, n ? `${n} XP` : 'No XP', n === hard?.xp ? 'primary' : '')).join('')}</div><div class="dialog-end"><button data-do="close">Keep fighting</button></div>`);
+      dialog('The fight is over', `<p>${hard ? `${{ Easy: 'An easy', Fair: 'A fair', Hard: 'A hard', Deadly: 'A deadly' }[hard.name]} fight. The enemies who fell are worth <b>${worth} XP</b> to everyone.` : ''} ${linked.length ? `${esc(linked.map((v) => v.name).join(', '))} will get it straight away.` : ''} ${linked.length < T().party.length || !linked.length ? 'For players on their own phones, open Everyone in your game.' : ''}</p>
+        <div class="chips">${[...new Set([0, 1, 2, 3, 4, 5, worth])].sort((a, b) => a - b).map((n) => btn(`end:${n}`, n ? `${n} XP` : 'No XP', n === worth ? 'primary' : '')).join('')}</div><div class="dialog-end"><button data-do="close">Keep fighting</button></div>`);
     },
     idea(key) {
       const x = { key, ...IDEAS[key][1](C.power().tier) };
@@ -426,7 +426,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
     endstory() {
       C.finishStory();
       const linked = T().party.map(C.view).filter((v) => v.sheet);
-      dialog('The end, for now', `<p>What happened is in your notes, and there is a new loose end to follow. ${linked.length ? `How much XP do ${esc(linked.map((v) => v.name).join(', '))} get?` : 'Tell your players to add about 5 XP each.'}</p>${linked.length ? `<div class="chips">${[0, 3, 5, 8].map((n) => btn(`xp:${n}`, n ? `${n} XP` : 'No XP', n === 5 ? 'primary' : 'calm')).join('')}</div>` : '<div class="dialog-end"><button class="primary" data-do="close">Done</button></div>'}`);
+      dialog('The end, for now', `<p>What happened is in your notes, and there is a new loose end to follow. ${linked.length ? `How much XP do ${esc(linked.map((v) => v.name).join(', '))} get?` : 'About 5 XP each feels right. Give it in your game, under Everyone.'}</p>${linked.length ? `<div class="chips">${[0, 3, 5, 8].map((n) => btn(`xp:${n}`, n ? `${n} XP` : 'No XP', n === 5 ? 'primary' : 'calm')).join('')}</div>` : '<div class="dialog-end"><button class="primary" data-do="close">Done</button></div>'}`);
     },
     someone() { const x = IDEAS.names[1](); const p = { id: C.freshId(), name: x.title, text: x.text }; T().people.unshift(p); },
     forget(id) { T().people = T().people.filter((p) => p.id !== id); ui.sheet = ['dm', '@people']; },
