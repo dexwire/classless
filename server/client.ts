@@ -80,7 +80,7 @@ export function connect({ host, database }: Config, token: string, { onRows, onC
 // Lobbies work without an account. The server gives each browser its own guest
 // identity, which it keeps so that a reload puts you back in your seat.
 export type Place = { code: string; title: string; online: boolean; mine: boolean; seat: string };
-type LobbyHandlers = { onChange(state: { places: Place[]; guests: { code: string; id: string; name: string; online: boolean }[]; wishes: { n: bigint; code: string; seat: string; json: string }[]; parts: { code: string; name: string; json: string; n: number }[] }): void; onClose(): void };
+type LobbyHandlers = { onChange(state: any): void; onClose(): void };
 export function lobbies({ host, database }: { host: string; database: string }, token: string | null, { onChange, onClose }: LobbyHandlers) {
   return new Promise<any>((resolve, reject) => {
     let ready = false;
@@ -92,10 +92,10 @@ export function lobbies({ host, database }: { host: string; database: string }, 
       .onConnect((c, _identity, given) => {
         const send = () => {
           queued = false;
-          onChange({ places: [...c.db.myPlaces.iter()], guests: [...c.db.myGuests.iter()], wishes: [...c.db.myWishes.iter()], parts: [...c.db.myParts.iter()] });
+          onChange({ places: [...c.db.myPlaces.iter()], guests: [...c.db.myGuests.iter()], wishes: [...c.db.myWishes.iter()], parts: [...c.db.myParts.iter()], voices: [...c.db.myVoices.iter()], signals: [...c.db.mySignals.iter()] });
         };
         const changed = () => { if (ready && !queued) { queued = true; queueMicrotask(send); } };
-        for (const table of [c.db.myPlaces, c.db.myGuests, c.db.myWishes, c.db.myParts] as any[]) { table.onInsert(changed); table.onDelete(changed); table.onUpdate?.(changed); }
+        for (const table of [c.db.myPlaces, c.db.myGuests, c.db.myWishes, c.db.myParts, c.db.myVoices, c.db.mySignals] as any[]) { table.onInsert(changed); table.onDelete(changed); table.onUpdate?.(changed); }
         c.subscriptionBuilder()
           .onApplied(() => {
             ready = true;
@@ -106,10 +106,13 @@ export function lobbies({ host, database }: { host: string; database: string }, 
               show: (code: string, name: string, json: string) => r.showPart({ code, name, json }), done: (code: string, upto: bigint) => r.doneWith({ code, upto }),
               remove: (code: string, id: string) => r.removeSeat({ code, id }), join: (code: string, name: string) => r.joinLobby({ code, name }),
               leave: (code: string) => r.leaveLobby({ code }), wish: (code: string, json: string) => r.makeWish({ code, json }),
+              here: (code: string, host: boolean) => r.stillHere({ code, host }),
+              talk: (code: string, sid: string, host: boolean, muted: boolean) => r.joinVoice({ code, sid, host, muted }), hush: (sid: string) => r.leaveVoice({ sid }),
+              signal: (from: string, to: string, json: string) => r.sendSignal({ from, to, json }), heard: (sid: string, upto: bigint) => r.doneSignals({ sid, upto }),
             });
           })
           .onError(() => reject(new Error('Could not reach the lobbies')))
-          .subscribe(['SELECT * FROM my_places', 'SELECT * FROM my_guests', 'SELECT * FROM my_wishes', 'SELECT * FROM my_parts']);
+          .subscribe(['SELECT * FROM my_places', 'SELECT * FROM my_guests', 'SELECT * FROM my_wishes', 'SELECT * FROM my_parts', 'SELECT * FROM my_voices', 'SELECT * FROM my_signals']);
       })
       .onConnectError((_ctx, error) => reject(error))
       .onDisconnect(() => { reject(new Error('Disconnected')); onClose(); })

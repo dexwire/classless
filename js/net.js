@@ -1,18 +1,20 @@
 // Lobbies. The dungeon master's device runs the game and shows it to the
 // players. Players send back what they want to do. SpacetimeDB carries both.
 import { CLOUD } from './config.js';
+import { voiceLink, voiceNews, leaveVoice } from './voice.js';
 import { forPlayers, cleanWorld, act, addHero, setSheet, refresh } from './world.js';
 
 export const net = { role: null, status: 'off', code: '', error: '', guests: [], title: '', hostOnline: true, seat: '' };
 
-const TOKEN = 'classless.guest-key', LAST = 'classless.seat';
+const TOKEN = 'classless.guest-key', LAST = 'classless.seat', DESK = 'classless.host-tab';
+const TAB = crypto.randomUUID?.() || String(Math.random());
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % 32]).join('');
 export const readCode = (text) => String(text).toUpperCase().match(/(?:^|[^A-Z0-9])([A-Z0-9]{3})[- ]?([A-Z0-9]{3})$/)?.slice(1).join('') || '';
 export const showCode = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 export const inviteLink = (code) => `${location.origin}${location.pathname}#/join/${code}`;
 
-let link = null, hooks = {}, retry = 1500, timer = null, wanted = null, state = { places: [], guests: [], wishes: [], parts: [] };
+let link = null, hooks = {}, retry = 1500, timer = null, wanted = null, state = { places: [], guests: [], wishes: [], parts: [], voices: [], signals: [] };
 let world = null, sent = {}, sending = null, handled = 0n, parts = {};
 const tell = () => hooks.changed?.();
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
@@ -33,7 +35,7 @@ async function connect() {
     const { lobbies } = await import('../vendor/cloud.js');
     const l = await lobbies(CLOUD, localStorage.getItem(TOKEN), {
       onChange(next) { if (wanted === mine) { state = next; received(); } },
-      onClose() { if (link === l) { link = null; if (wanted) again(); } },
+      onClose() { if (link === l) { link = null; voiceLink(null); if (wanted) again(); } },
     });
     if (wanted !== mine) { l.close(); return; }
     link = l;
@@ -43,6 +45,7 @@ async function connect() {
     else { await l.join(mine.code, mine.name); if (mine.sheet) await l.wish(mine.code, JSON.stringify({ do: 'sheet', sheet: mine.sheet() })); }
     retry = 1500;
     Object.assign(net, { status: 'on', error: '' });
+    voiceLink(l, mine.code, mine.role === 'host');
     l.refresh();
     if (mine.role === 'host') publish();
     tell();
@@ -53,7 +56,8 @@ async function connect() {
     net.error = reason;
     link?.close();
     link = null;
-    again();
+    voiceLink(null);
+    if (wanted === mine) again();
   }
 }
 function again() {
@@ -63,6 +67,40 @@ function again() {
   timer = setTimeout(connect, retry);
   retry = Math.min(30000, retry * 1.8);
 }
+
+// A phone that slept or changed networks may hold a line that is already dead.
+let asking = false;
+async function check() {
+  if (!wanted || asking) return;
+  if (!link) { if (net.status === 'lost') { retry = 1500; connect(); } return; }
+  if (net.status !== 'on') return;
+  const l = link;
+  asking = true;
+  const fine = await Promise.race([l.here(net.code, net.role === 'host').then(() => true, () => true), new Promise((r) => setTimeout(r, 6000, false))]);
+  asking = false;
+  if (fine || link !== l) return;
+  link = null;
+  voiceLink(null);
+  l.close();
+  retry = 1500;
+  again();
+}
+addEventListener('online', check);
+addEventListener('pageshow', check);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); stayAwake(); } });
+setInterval(check, 25000);
+
+// The game stops when the dungeon master's screen sleeps, so keep it awake.
+let awake = null;
+async function stayAwake() {
+  if (!wanted || document.hidden || (awake && !awake.released)) return;
+  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* the battery saver may refuse */ }
+}
+// Leaving by accident is one tap away, so the browser asks first.
+addEventListener('beforeunload', (event) => { if (net.role === 'host' && net.guests.some((g) => g.online)) event.preventDefault(); });
+// The same game opened in a second tab moves there. Two tabs running it would
+// do everything twice.
+addEventListener('storage', (event) => { if (event.key === DESK && event.newValue && event.newValue !== TAB && net.role === 'host') { leave(false); hooks.moved?.(); } });
 
 function received() {
   const place = state.places.find((p) => p.code === net.code && p.mine === (net.role === 'host'));
@@ -83,6 +121,7 @@ function received() {
       } catch (error) { console.error('Could not read the game', error); }
     }
   }
+  voiceNews(state);
   tell();
 }
 // Something a player asked for. The rules in world.js decide if it may happen.
@@ -119,15 +158,18 @@ export function publish() {
 
 export function setHooks(h) { hooks = h; }
 export function setWorld(w) { world = w; if (net.role === 'host') publish(); }
+export const claim = () => { try { localStorage.setItem(DESK, TAB); } catch { /* a single tab then */ } };
 export function host(w) {
   if (net.role === 'host' && net.code === w.code) return;
   leave(false);
+  claim();
   world = w;
   w.code ||= newCode();
   handled = 0n;
   Object.assign(net, { role: 'host', code: w.code, title: w.name, error: '', guests: [] });
   wanted = { role: 'host', code: w.code, title: w.name };
   connect();
+  stayAwake();
 }
 export function join(code, name, sheet) {
   leave(false);
@@ -135,15 +177,22 @@ export function join(code, name, sheet) {
   wanted = { role: 'guest', code, name, sheet };
   localStorage.setItem(LAST, JSON.stringify({ code, charId: sheet().id }));
   connect();
+  stayAwake();
 }
 export function leave(forGood = true) {
   clearTimeout(timer);
+  leaveVoice();
+  voiceLink(null);
+  awake?.release().catch(() => {});
+  awake = null;
   if (forGood && link) { const l = link, { code, role } = net; (role === 'host' ? l.shut(code) : l.leave(code)).catch(() => {}).finally(() => l.close()); if (role === 'guest') localStorage.removeItem(LAST); } else link?.close();
-  link = null; wanted = null; parts = {}; sent = {}; state = { places: [], guests: [], wishes: [], parts: [] };
+  link = null; wanted = null; parts = {}; sent = {}; state = { places: [], guests: [], wishes: [], parts: [], voices: [], signals: [] };
+  voiceNews(state);
   Object.assign(net, { role: null, status: 'off', code: '', guests: [], seat: '', error: '' });
 }
 export const removeGuest = (id) => link?.remove(net.code, id).catch(() => {});
 export async function ask(intent) {
-  if (!link) return 'You are not connected right now.';
+  if (!link) return 'You are not connected right now. Trying again…';
+  if (!net.hostOnline && intent.do !== 'sheet') return 'The dungeon master stepped away. You can go on when they are back.';
   try { await link.wish(net.code, JSON.stringify(intent)); return ''; } catch (error) { return friendly(error); }
 }

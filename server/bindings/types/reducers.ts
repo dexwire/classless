@@ -7,22 +7,32 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import CloseLobbyReducer from "../close_lobby_reducer";
+import DoneSignalsReducer from "../done_signals_reducer";
 import DoneWithReducer from "../done_with_reducer";
 import JoinLobbyReducer from "../join_lobby_reducer";
+import JoinVoiceReducer from "../join_voice_reducer";
 import LeaveLobbyReducer from "../leave_lobby_reducer";
+import LeaveVoiceReducer from "../leave_voice_reducer";
 import MakeWishReducer from "../make_wish_reducer";
 import OpenLobbyReducer from "../open_lobby_reducer";
 import RemoveSeatReducer from "../remove_seat_reducer";
 import SaveCharacterReducer from "../save_character_reducer";
+import SendSignalReducer from "../send_signal_reducer";
 import ShowPartReducer from "../show_part_reducer";
+import StillHereReducer from "../still_here_reducer";
 
 export type CloseLobbyParams = __Infer<typeof CloseLobbyReducer>;
+export type DoneSignalsParams = __Infer<typeof DoneSignalsReducer>;
 export type DoneWithParams = __Infer<typeof DoneWithReducer>;
 export type JoinLobbyParams = __Infer<typeof JoinLobbyReducer>;
+export type JoinVoiceParams = __Infer<typeof JoinVoiceReducer>;
 export type LeaveLobbyParams = __Infer<typeof LeaveLobbyReducer>;
+export type LeaveVoiceParams = __Infer<typeof LeaveVoiceReducer>;
 export type MakeWishParams = __Infer<typeof MakeWishReducer>;
 export type OpenLobbyParams = __Infer<typeof OpenLobbyReducer>;
 export type RemoveSeatParams = __Infer<typeof RemoveSeatReducer>;
 export type SaveCharacterParams = __Infer<typeof SaveCharacterReducer>;
+export type SendSignalParams = __Infer<typeof SendSignalReducer>;
 export type ShowPartParams = __Infer<typeof ShowPartReducer>;
+export type StillHereParams = __Infer<typeof StillHereReducer>;
 

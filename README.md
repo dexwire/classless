@@ -11,6 +11,8 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
 - **The table** is a grid map that grows as you explore. The dungeon master picks what is behind each door from three suggestions, or the app does it. Moving, attacks, abilities, doors, traps and loot follow the same rules as the character sheet.
 - **Lobbies** let the dungeon master invite friends with a link. Characters stay on their player's device and can join any number of games.
+- **If the dungeon master leaves,** the players stay where they are. Everything is kept on the dungeon master's device, and the game goes on when they open it again.
+- **Voice chat** goes straight between the players' browsers. The lobby only introduces them. Some networks block direct connections, and there is no relay for those.
 - **The dungeon master** switches sides with the button at the top right: ready-made stories told scene by scene, fights, maps, people, loose ends and notes. These are saved on the device, not online.
 - **Trading back** a trait is only possible while resting.
 
@@ -32,6 +34,7 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | `js/world.js`, `js/places.js` | Growing the map, turns and everything that can happen on it |
 | `js/board.js`, `js/art.js` | Showing the map, and drawing it in four styles |
 | `js/net.js` | Lobbies |
+| `js/voice.js` | Voice chat |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
 | `js/app.js`, `css/app.css` | The pages |
 | `server/` | The SpacetimeDB database, and the source of `vendor/cloud.js` |

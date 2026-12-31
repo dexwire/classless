@@ -15,7 +15,7 @@ export function makeBoard(onTap) {
   const c = canvas.getContext('2d');
   const cam = { x: 0, y: 0, z: 56, to: null };
   let world = null, ui = { ways: null, targets: [], pick: null, master: false, area: null };
-  let seen = 0, busy = 0, dirty = true, last = 0, size = [0, 0], cursor = null;
+  let talking = new Set(), seen = 0, busy = 0, dirty = true, last = 0, size = [0, 0], cursor = null;
   const cache = new Map(), moves = new Map();
   let effects = [];
 
@@ -186,6 +186,10 @@ export function makeBoard(onTap) {
       c.fillStyle = aimed ? 'rgb(255 60 50 / 0.38)' : 'rgb(255 194 51 / 0.32)'; c.fill();
       c.strokeStyle = aimed ? '#ff4a3a' : '#ffc233'; c.lineWidth = Math.max(2, z * 0.05); c.stroke();
     }
+    if (talking.has(u.id)) {
+      const beat = still() ? 0.5 : (now / 900) % 1;
+      for (const k of [beat, (beat + 0.5) % 1]) { c.beginPath(); c.ellipse(x, y + z * 0.24, z * (0.4 + k * 0.32) * big, z * (0.2 + k * 0.17) * big, 0, 0, 7); c.strokeStyle = `rgb(84 240 150 / ${1 - k})`; c.lineWidth = Math.max(2.5, z * 0.07); c.stroke(); }
+    }
     const s = z * big, hit = effects.find((e) => ['hurt', 'fall'].includes(e.k) && e.x === u.x && e.y === u.y && now >= e.from && now < e.from + 260);
     c.save();
     c.translate(x + (hit ? Math.sin(now / 18) * z * 0.06 : 0), y + z * 0.3 - hop * z);
@@ -282,6 +286,7 @@ export function makeBoard(onTap) {
   canvas.addEventListener('blur', () => { dirty = true; });
 
   return {
+    talk(ids) { if (ids.size !== talking.size || [...ids].some((x) => !talking.has(x))) { talking = ids; dirty = true; } },
     canvas, fit, look, follow, zoom: (k) => zoom(cam.z * k),
     // How long until the current animations have played out.
     wait: () => Math.max(0, busy - performance.now()),

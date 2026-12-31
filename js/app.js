@@ -165,7 +165,7 @@ function home() {
   }).join('');
   if (list.length && !ui.creating) {
     return `${topbar()}<main class="home"><h1>Your characters</h1>
-      <div class="row wrap">${game.playing() ? '<a class="button primary" href="#/play">Back to the game</a>' : game.seat() ? '<button class="primary" data-do="game:rejoin">Back to your last game</button><a class="button calm" href="#/join/">Join another</a>' : '<a class="button primary" href="#/join/">Join a game</a>'}</div><ul class="people">${cards}
+      <div class="row wrap">${game.running() ? `<button class="primary" data-do="game:continue:${game.running().id}">Back to running ${esc(game.running().name)}</button>` : ''}${game.playing() ? '<a class="button primary" href="#/play">Back to the game</a>' : game.seat() ? '<button class="primary" data-do="game:rejoin">Back to your last game</button><a class="button calm" href="#/join/">Join another</a>' : '<a class="button primary" href="#/join/">Join a game</a>'}</div><ul class="people">${cards}
       <li><button class="person add" data-do="create">${icon('start')}<strong>New character</strong></button></li></ul>
       <button class="quiet" data-do="import">Import a character file</button></main>`;
   }
@@ -175,7 +175,7 @@ function home() {
       ${sigil({ owned: HERO, ancestry: 'Elf' })}
       <div><h1>${list.length ? 'Someone new' : 'Start as nobody. Become anyone.'}</h1>
       <p class="lead">Play a story with friends around a table. There are no classes to choose from. You pick up one ability at a time, and what you learn decides who you are.</p>
-      ${list.length ? '<button class="quiet" data-do="create">Back to your characters</button>' : '<button data-do="help">New to this? How to play</button>'}</div>
+      ${game.running() ? `<button class="primary" data-do="game:continue:${game.running().id}">Back to running ${esc(game.running().name)}</button>` : ''}${list.length ? '<button class="quiet" data-do="create">Back to your characters</button>' : '<button data-do="help">New to this? How to play</button>'}</div>
     </section>
     <form class="panel new" data-form="create">
       <label class="big">What is your character called?<input name="name" maxlength="60" required autocomplete="off" /></label>
@@ -907,6 +907,7 @@ matchMedia('(min-width: 1100px)').addEventListener('change', renderTray);
 // Another tab saved, so show its version instead of overwriting it.
 // A lobby stays connected, so a table only takes in the changed characters.
 addEventListener('storage', (event) => {
+  if (game.moved()) return;
   if (game.seated()) { if (event.key === store.key) reread(); return; }
   if (event.key === store.key || event.key === dm.key() || event.key === game.key()) location.reload();
 });

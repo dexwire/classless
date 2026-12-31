@@ -9,10 +9,11 @@ import { CONDITIONS, derive, canUse } from './rules.js';
 import * as W from './world.js';
 import * as C from './campaign.js';
 import * as N from './net.js';
+import * as V from './voice.js';
 import { makeBoard } from './board.js';
 import { roomPicture, paintProp, paintToken, picture, T } from './art.js';
 
-const { net } = N;
+const { net } = N, { voice } = V;
 const SEATED = 'classless.at-table';
 const PLAYER_TABS = [['map', 'Map', 'g.map'], ['act', 'Act', 'g.act'], ['me', 'Character', 'r.Human'], ['log', 'Dice', 'k.roll']];
 const MASTER_TABS = [['map', 'Map', 'g.map'], ['build', 'Build', 'g.build'], ['people', 'Everyone', 't.party'], ['story', 'Story', 't.rumor'], ['log', 'Dice', 'k.roll']];
@@ -34,7 +35,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     return games;
   }
   const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 250); };
-  function saveNow() { clearTimeout(saveTimer); try { localStorage.setItem(key(), JSON.stringify(all())); } catch (error) { console.error('Could not save the game', error); store.saveFailed = true; } }
+  function saveNow() { clearTimeout(saveTimer); if (g.elsewhere) return; try { localStorage.setItem(key(), JSON.stringify(all())); } catch (error) { console.error('Could not save the game', error); store.saveFailed = true; } }
   addEventListener('pagehide', () => { if (games && net.role !== 'guest') saveNow(); });
   const guest = () => net.role === 'guest';
   const mine = () => (guest() ? world : all().list.find((w) => w.id === all().open) || null);
@@ -84,7 +85,19 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     world(w) { const first = !world; world = w; if (first) g.tab = g.tab || 'map'; sync(); paint(); if (first) hooks.redraw(); },
     played() { after(); },
     removed(id) { W.removeUnit(world, id); },
+    moved() { g.elsewhere = true; world = null; if ($('#dialog').open) $('#dialog').close(); hooks.redraw(); },
   });
+  V.setVoiceHooks({
+    changed() { set('.voice', voiceRow()); micButton(); if ($('#voice-box')) $('#voice-box').innerHTML = voiceBody(); glow(); },
+    talking() { glow(); },
+    held() { glow(); },
+  });
+  // Lights up whoever is speaking, on the map and in the row of voices.
+  function glow() {
+    board.talk(new Set(units().filter((u) => u.owner && voice.talking.has(u.owner)).map((u) => u.id)));
+    for (const el of document.querySelectorAll('[data-voice]')) el.classList.toggle('talking', voice.talking.has(el.dataset.voice));
+    $('.voice .hold')?.classList.toggle('held', voice.held);
+  }
 
   // ---------- Doing things ----------
 
@@ -247,9 +260,38 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     const place = `${PLACES[world.place].name}${world.floor > 1 ? `, floor ${world.floor}` : ''}`;
     return `<a class="quiet button back" href="${guest() ? `#/c/${actor()?.charId}/play` : '#/dm/play'}" aria-label="Leave the table">‹</a>
       <p class="where"><b>${esc(world.name)}</b><small>${t ? `Round ${world.round}` : esc(place === world.name ? (world.auto.rooms ? 'The app runs this one' : 'Exploring') : place)}</small></p>
-      ${netLine()}
+      ${netLine()}<span class="mic-spot">${micHtml()}</span>
       ${guest() ? '' : `${btn('invite', `${icon('g.invite')}<span>Invite</span>`, 'primary')}${btn('settings', icon('g.paint'), 'calm', ' aria-label="Look and options"')}`}`;
   }
+  // ---------- Voice ----------
+
+  const micHtml = () => (net.role && net.status !== 'failed' && !voice.on ? btn('voice', icon('g.mic'), 'calm', ` aria-label="Join the voice chat"${voice.busy || net.status !== 'on' ? ' disabled' : ''}`) : '');
+  const micButton = () => { const el = $('.mic-spot'); if (el && el.innerHTML !== micHtml()) el.innerHTML = micHtml(); };
+  const voiceIcon = (id) => { const u = units().find((x) => x.owner && x.owner === id); return u ? face(u) : icon('k.roll'); };
+  function voiceRow() {
+    if (!net.role) return '';
+    const others = voice.people.filter((p) => !p.me);
+    const error = voice.error ? `<p class="notice">${esc(voice.error)}</p>` : '';
+    if (!voice.on) return others.length ? `<p>${esc(others.map((p) => p.name).join(', '))} ${others.length === 1 ? 'is' : 'are'} in voice chat.</p>${btn('voice', 'Join', 'primary')}${error}` : error && `${error}${btn('justlisten', 'Just listen', 'calm')}`;
+    const mine = voice.listening ? '<span class="muted">Listening</span>' : voice.prefs.ptt ? `<button class="primary hold" data-hold>Hold to talk</button>` : btn('mute', `${icon(voice.muted ? 'g.micoff' : 'g.mic')}<span>${voice.muted ? 'Unmute' : 'Mute'}</span>`, voice.muted ? 'danger' : 'calm');
+    const chip = (p) => `<li class="${p.state}${p.muted ? ' muted-voice' : ''}" data-voice="${p.id}" title="${esc(p.name)}">${voiceIcon(p.id)}<span>${esc(p.me ? 'You' : p.id === 'dm' ? 'DM' : p.name)}</span>${p.muted ? icon('g.micoff') : ''}</li>`;
+    return `${mine}<ul>${voice.people.map(chip).join('')}</ul>${btn('voicebox', '•••', 'quiet', ' aria-label="Voice options"')}${error}`;
+  }
+  function voiceBody() {
+    if (!voice.on) return '<p>You are not in the voice chat.</p>';
+    const others = voice.people.filter((p) => !p.me);
+    const said = { on: '', connecting: 'Connecting…', blocked: 'A direct line is not working. One of your networks is blocking it. Another Wi-Fi or mobile data often helps.' };
+    return `${others.length ? `<ul class="voices">${others.map((p) => `<li data-voice="${p.id}">${voiceIcon(p.id)}<label>${esc(p.name)}<input type="range" min="0" max="1" step="0.05" value="${voice.prefs.volume[p.id] ?? 1}" data-input="game:volume:${p.id}" aria-label="Volume of ${esc(p.name)}" /></label>${said[p.state] ? `<small>${said[p.state]}</small>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Nobody else is here yet.</p>'}
+      ${voice.listening ? '' : `<label class="check"><input type="checkbox" data-change="game:ptt"${voice.prefs.ptt ? ' checked' : ''} /><span>Hold to talk<small>Others hear you only while you hold the button, or the V key.</small></span></label>`}
+      <div class="row">${btn('hangup', 'Leave voice chat', 'danger')}</div>`;
+  }
+  addEventListener('pointerdown', (e) => { if (e.target.closest?.('[data-hold]')) { e.preventDefault(); V.hold(true); } });
+  for (const kind of ['pointerup', 'pointercancel', 'blur']) addEventListener(kind, () => V.hold(false));
+  addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
+  const typing = (e) => e.target.closest?.('input, textarea, select, [contenteditable]');
+  addEventListener('keydown', (e) => { if ((e.code === 'KeyV' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e)) || (e.target.closest?.('[data-hold]') && (e.key === ' ' || e.key === 'Enter'))) { if (voice.on && voice.prefs.ptt) { e.preventDefault(); V.hold(true); } } });
+  addEventListener('keyup', (e) => { if (['KeyV', 'Space', 'Enter'].includes(e.code)) V.hold(false); });
+
   function strip() {
     if (world.mode !== 'fight') return '';
     const list = world.order.map((id) => units().find((u) => u.id === id)).filter(Boolean);
@@ -261,6 +303,8 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   function prompt() {
     const u = actor();
     if (g.note) return `<p>${esc(g.note)}</p>`;
+    if (net.role && net.status === 'lost') return `<p>${guest() ? 'The connection dropped. Getting you back in…' : 'The connection dropped. Your game is safe here, and your players come back on their own.'}</p>`;
+    if (guest() && !net.hostOnline) return '<p>The dungeon master stepped away. Everything is saved, and the game goes on when they are back.</p>';
     if (g.placing) return `<p>Tap the map to ${g.placing.k === 'clear' ? 'remove things' : `add: <b>${esc(g.placing.name)}</b>`}.</p>${btn('placed', 'Done', 'primary')}`;
     if (g.carry) return `<p>Tap where <b>${esc(units().find((x) => x.id === g.carry)?.name || '')}</b> should stand.</p>${btn('drop', 'Cancel', 'calm')}`;
     if (g.aim) return `<p><b>${esc(g.aim.a.name)}.</b> ${{ spot: 'Tap where it should land.', foe: 'Tap an enemy.', friend: 'Tap yourself or a friend.' }[g.aim.aim.at]}${g.aim.aim.range === 1 ? ' They must be next to you.' : ''}</p>${btn('unaim', 'Cancel', 'calm')}`;
@@ -470,6 +514,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     if (!tabs().some(([k]) => k === g.tab) || (wide() && g.tab === 'map')) g.tab = tabs()[1][0];
     root.className = `game ${g.tab === 'map' ? 'only-map' : g.full ? 'only-panel' : 'split'}`;
     set('.game-bar', header());
+    set('.voice', voiceRow());
     set('.turns', strip());
     const line = prompt();
     set('.hint', line);
@@ -501,10 +546,11 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
 
   const waiting = () => `<main class="home"><h1>${net.status === 'failed' ? 'That did not work' : 'Joining the game'}</h1><p class="lead">${esc(net.error || (net.status === 'on' ? 'Waiting for the dungeon master to open the game…' : 'One moment…'))}</p><div class="row wrap"><a class="button primary" href="#/join/">Enter a code</a><a class="button calm" href="#/">Your characters</a></div></main>`;
   function page(topbar) {
+    if (g.elsewhere) return `${topbar}<main class="home"><h1>This game moved to another tab</h1><p class="lead">It can only run in one place at a time.</p><div class="row">${btn('here', 'Run it here instead', 'primary')}</div></main>`;
     if (!guest() && world !== mine()) { world = mine(); N.setWorld(world); if (world?.code && !net.role) setTimeout(() => N.host(world)); }
     if (guest() && !world) return topbar + waiting();
     if (!world) return topbar + (net.status === 'failed' ? waiting() : `<main class="home"><h1>No game is open</h1><div class="row wrap"><a class="button primary" href="#/dm/play">Start one</a><a class="button calm" href="#/join/">Join with a code</a></div></main>`);
-    return `<div class="game split"><header class="game-bar"></header>
+    return `<div class="game split"><div class="game-top"><header class="game-bar"></header><div class="voice"></div></div>
       <section class="stage" aria-label="Map"><div class="slot"></div><ol class="turns" aria-label="Turn order"></ol><div class="zoom">${btn('zoom:1.3', '+', 'calm', ' aria-label="Zoom in"')}${btn('zoom:0.77', '−', 'calm', ' aria-label="Zoom out"')}${btn('center', icon('g.walk'), 'calm', ' aria-label="Find the party"')}</div>
         <div class="roll-pop" role="status" aria-live="polite" hidden></div><div class="scene-card"></div><div class="hint" aria-live="polite"></div></section>
       <section class="game-panel" aria-label="Panel"></section><nav class="game-tabs" aria-label="Table"></nav></div>`;
@@ -518,10 +564,13 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     if (!guest()) after();
   }
 
+  // A game with a lobby that this device runs. Players are held in place while it is away.
+  const running = () => (guest() ? null : all().list.find((w) => w.id === all().open && w.code) || null);
   // The start page: carry on, or begin somewhere new.
   function startPage() {
     const list = all().list;
-    return `${list.length ? `<section class="saved"><h2>Carry on</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button></li>`).join('')}</ul></section>` : ''}
+    const now = running();
+    return `${now ? `<section class="panel still-open"><h2>${esc(now.name)} is still open</h2><p>Your players are waiting right where you left them.</p>${btn(`continue:${now.id}`, 'Back to the game', 'primary large')}</section>` : ''}${list.length ? `<section class="saved"><h2>Carry on</h2><ul class="fighters">${list.map((w) => `<li><button class="line" style="--hue:${PLACES[w.place].hue}" data-do="game:continue:${w.id}">${icon(PLACES[w.place].pic)}<span><strong>${esc(w.name)}</strong><small>${esc([w.units.filter((u) => u.kind === 'hero').map((u) => u.name).join(', ') || 'Nobody yet', `${w.rooms.length} ${w.rooms.length === 1 ? 'room' : 'rooms'}`].join('. '))}</small></span></button></li>`).join('')}</ul></section>` : ''}
       <section class="center-stage begin"><h2 class="prompt-title">Where does it begin?</h2>
         <div class="switch" role="group" aria-label="Who runs it">${[['me', 'I am the dungeon master'], ['app', 'The app runs it']].map(([k, n]) => btn(`plays:${k}`, n, '', ` aria-pressed="${g.plays === k}"`)).join('')}</div>
         <p class="muted">${g.plays === 'me' ? 'You choose what is behind every door while the players explore.' : 'Rooms and enemies play themselves. Good for one player, or a group with no dungeon master.'}</p>
@@ -589,6 +638,13 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     color(h) { send({ do: 'color', unit: actor().id, hue: +h }); },
     pick(id) { g.unit = id; paint(); },
     heard() { g.read = world.scene?.text; paint(); },
+    here() { N.claim(); location.reload(); },
+    voice() { if (voice.prefs.ok) V.joinVoice(); else dialog('Talk to each other', `<p>Everyone in this game who joins can hear each other.</p><p>Sound goes straight between your devices, not through a server. That means the others’ devices can see your internet address, so only join with people you trust.</p><div class="dialog-end">${btn('justlisten', 'Just listen', 'calm')}${btn('speak', 'Join and talk', 'primary')}</div>`); },
+    speak() { V.agree(); $('#dialog').close(); V.joinVoice(); },
+    justlisten() { if ($('#dialog').open) { V.agree(); $('#dialog').close(); } V.joinVoice(true); },
+    mute() { V.mute(); },
+    voicebox() { dialog('Voice chat', `<div id="voice-box">${voiceBody()}</div><div class="dialog-end"><button data-do="close">Done</button></div>`); },
+    hangup() { $('#dialog').close(); V.leaveVoice(); },
     // Dungeon master
     asked() { chooseDoor(world.ask.door); g.tab = 'build'; paint(); },
     nextdoor() { const d = world.doors.filter((x) => !x.to).sort((a, b) => near(a) - near(b))[0]; if (d) { chooseDoor(d.id); paint(); } },
@@ -669,6 +725,7 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
   addEventListener('resize', () => paint());
 
   return {
+    running: () => running(),
     page, mount, startPage, joinPage, decorate, key,
     onRedraw(fn) { hooks.redraw = fn; },
     // Coming back after a reload: sit down in the same seat again.
@@ -677,11 +734,13 @@ export function gameTable({ $, esc, signed, dialog, dmHelp }) {
     rejoin() { const s = N.lastSeat(); enter(s.code, find(s.charId)); },
     playing: () => guest(),
     seated: () => !!net.role,
+    moved: () => !!g.elsewhere,
     leave() { N.leave(true); sessionStorage.removeItem(SEATED); gamesKey = ''; world = null; location.hash = '#/'; hooks.redraw(); },
     run(name, ...args) { acts[name]?.(...args); },
     form(name, form) { forms[name]?.(new FormData(form), form); },
-    input([name], el) { if (name === 'foe') { g.foe = el.value; paint(); } if (name === 'name') { world.name = el.value.trim() || 'My game'; save(); N.publish(); paint(); } },
+    input([name, id], el) { if (name === 'volume') V.setVolume(id, +el.value); if (name === 'foe') { g.foe = el.value; paint(); } if (name === 'name') { world.name = el.value.trim() || 'My game'; save(); N.publish(); paint(); } },
     changed([name, key], el) {
+      if (name === 'ptt') V.setPtt(el.checked);
       if (name === 'opt') { g.opts[key] = el.value; if (g.door) { chooseDoor(g.door); paint(); } }
       if (name === 'foes' || name === 'rooms') change((w) => { w.auto[name] = el.checked; });
       if (name === 'dark' || name === 'grid') change((w) => { w[name] = el.checked; });
