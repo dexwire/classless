@@ -48,15 +48,16 @@ export function connect({ host, database }: Config, token: string, { onRows, onC
           queued = false;
           onRows([...c.db.myCharacters.iter()]);
         };
-        // One transaction can change several rows, so report them together.
+        // One save arrives as a delete and an insert, so wait for both.
         const changed = () => {
           if (!ready || queued) return;
           queued = true;
           queueMicrotask(send);
         };
         c.db.myCharacters.onInsert(changed);
-        c.db.myCharacters.onUpdate(changed);
         c.db.myCharacters.onDelete(changed);
+        (c.db.myCharacters as any).onUpdate?.(changed);
+
         c.subscriptionBuilder()
           .onApplied(() => {
             ready = true;
@@ -71,6 +72,47 @@ export function connect({ host, database }: Config, token: string, { onRows, onC
         reject(new Error('Disconnected'));
         onClose();
       })
+      .build();
+    void conn;
+  });
+}
+
+// Lobbies work without an account. The server gives each browser its own guest
+// identity, which it keeps so that a reload puts you back in your seat.
+export type Place = { code: string; title: string; online: boolean; mine: boolean; seat: string };
+type LobbyHandlers = { onChange(state: { places: Place[]; guests: { code: string; id: string; name: string; online: boolean }[]; wishes: { n: bigint; code: string; seat: string; json: string }[]; parts: { code: string; name: string; json: string; n: number }[] }): void; onClose(): void };
+export function lobbies({ host, database }: { host: string; database: string }, token: string | null, { onChange, onClose }: LobbyHandlers) {
+  return new Promise<any>((resolve, reject) => {
+    let ready = false;
+    let queued = false;
+    const conn = DbConnection.builder()
+      .withUri(host)
+      .withDatabaseName(database)
+      .withToken(token ?? undefined)
+      .onConnect((c, _identity, given) => {
+        const send = () => {
+          queued = false;
+          onChange({ places: [...c.db.myPlaces.iter()], guests: [...c.db.myGuests.iter()], wishes: [...c.db.myWishes.iter()], parts: [...c.db.myParts.iter()] });
+        };
+        const changed = () => { if (ready && !queued) { queued = true; queueMicrotask(send); } };
+        for (const table of [c.db.myPlaces, c.db.myGuests, c.db.myWishes, c.db.myParts] as any[]) { table.onInsert(changed); table.onDelete(changed); table.onUpdate?.(changed); }
+        c.subscriptionBuilder()
+          .onApplied(() => {
+            ready = true;
+            const r = c.reducers;
+            resolve({
+              token: given, close: () => c.disconnect(), refresh: send,
+              open: (code: string, title: string) => r.openLobby({ code, title }), shut: (code: string) => r.closeLobby({ code }),
+              show: (code: string, name: string, json: string) => r.showPart({ code, name, json }), done: (code: string, upto: bigint) => r.doneWith({ code, upto }),
+              remove: (code: string, id: string) => r.removeSeat({ code, id }), join: (code: string, name: string) => r.joinLobby({ code, name }),
+              leave: (code: string) => r.leaveLobby({ code }), wish: (code: string, json: string) => r.makeWish({ code, json }),
+            });
+          })
+          .onError(() => reject(new Error('Could not reach the lobbies')))
+          .subscribe(['SELECT * FROM my_places', 'SELECT * FROM my_guests', 'SELECT * FROM my_wishes', 'SELECT * FROM my_parts']);
+      })
+      .onConnectError((_ctx, error) => reject(error))
+      .onDisconnect(() => { reject(new Error('Disconnected')); onClose(); })
       .build();
     void conn;
   });

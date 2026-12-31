@@ -6,7 +6,23 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
+import CloseLobbyReducer from "../close_lobby_reducer";
+import DoneWithReducer from "../done_with_reducer";
+import JoinLobbyReducer from "../join_lobby_reducer";
+import LeaveLobbyReducer from "../leave_lobby_reducer";
+import MakeWishReducer from "../make_wish_reducer";
+import OpenLobbyReducer from "../open_lobby_reducer";
+import RemoveSeatReducer from "../remove_seat_reducer";
 import SaveCharacterReducer from "../save_character_reducer";
+import ShowPartReducer from "../show_part_reducer";
 
+export type CloseLobbyParams = __Infer<typeof CloseLobbyReducer>;
+export type DoneWithParams = __Infer<typeof DoneWithReducer>;
+export type JoinLobbyParams = __Infer<typeof JoinLobbyReducer>;
+export type LeaveLobbyParams = __Infer<typeof LeaveLobbyReducer>;
+export type MakeWishParams = __Infer<typeof MakeWishReducer>;
+export type OpenLobbyParams = __Infer<typeof OpenLobbyReducer>;
+export type RemoveSeatParams = __Infer<typeof RemoveSeatReducer>;
 export type SaveCharacterParams = __Infer<typeof SaveCharacterReducer>;
+export type ShowPartParams = __Infer<typeof ShowPartReducer>;
 

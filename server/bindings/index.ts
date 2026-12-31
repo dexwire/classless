@@ -34,12 +34,24 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import CloseLobbyReducer from "./close_lobby_reducer";
+import DoneWithReducer from "./done_with_reducer";
+import JoinLobbyReducer from "./join_lobby_reducer";
+import LeaveLobbyReducer from "./leave_lobby_reducer";
+import MakeWishReducer from "./make_wish_reducer";
+import OpenLobbyReducer from "./open_lobby_reducer";
+import RemoveSeatReducer from "./remove_seat_reducer";
 import SaveCharacterReducer from "./save_character_reducer";
+import ShowPartReducer from "./show_part_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
 import MyCharactersRow from "./my_characters_table";
+import MyGuestsRow from "./my_guests_table";
+import MyPartsRow from "./my_parts_table";
+import MyPlacesRow from "./my_places_table";
+import MyWishesRow from "./my_wishes_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -52,11 +64,47 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyCharactersRow),
+  myGuests: __table({
+    name: 'my_guests',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyGuestsRow),
+  myParts: __table({
+    name: 'my_parts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPartsRow),
+  myPlaces: __table({
+    name: 'my_places',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyPlacesRow),
+  myWishes: __table({
+    name: 'my_wishes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyWishesRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("close_lobby", CloseLobbyReducer),
+  __reducerSchema("done_with", DoneWithReducer),
+  __reducerSchema("join_lobby", JoinLobbyReducer),
+  __reducerSchema("leave_lobby", LeaveLobbyReducer),
+  __reducerSchema("make_wish", MakeWishReducer),
+  __reducerSchema("open_lobby", OpenLobbyReducer),
+  __reducerSchema("remove_seat", RemoveSeatReducer),
   __reducerSchema("save_character", SaveCharacterReducer),
+  __reducerSchema("show_part", ShowPartReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
