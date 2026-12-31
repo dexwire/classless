@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const saved = new Map();
+globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, String(v)), removeItem: (k) => saved.delete(k) };
+saved.set('tabletopTraitState', JSON.stringify({ characters: [{ name: 'Old Hand', race: 'Elf', xp: 2, traits: { magic: { pyromancer: 3 }, weapons: { melee: 1 } } }] }));
+
+const { ABILITIES, PATHS } = await import('../js/traits.js');
+const R = await import('../js/rules.js');
+const D = await import('../js/dice.js');
+const { clean, store } = await import('../js/store.js');
+const get = (id) => ABILITIES.get(id);
+const fresh = (extra) => clean({ name: 'Test', ...extra });
+
+test('every path forks the same way and names only real skills, saves and dice', () => {
+  for (const p of PATHS.values()) {
+    assert.equal(p.abilities.length, 6, p.id);
+    if (p.skill) assert.ok(R.SKILLS[p.skill], p.skill);
+    assert.equal(p.abilities[4].needs, p.abilities[1], p.id);
+  }
+  for (const a of ABILITIES.values()) {
+    for (const s of [...a.adv, ...a.expert]) assert.ok(R.SKILLS[s], `${a.id}: ${s}`);
+    if (a.save) assert.ok(R.SAVES.some(([n]) => n === a.save), a.id);
+    for (const dice of [a.dmg, a.heal, a.unarmed].filter(Boolean)) assert.ok(D.parse(dice), `${a.id}: ${dice}`);
+  }
+});
+
+test('everyone starts from the same place', () => {
+  const d = R.derive(fresh());
+  assert.deepEqual([d.maxHp, d.maxMp, d.ac, d.speed, d.prof], [20, 0, 10, 30, 2]);
+  assert.ok(Object.values(d.scores).every((s) => s === 10));
+});
+
+test('learning follows the path, costs XP and can be traded back from the end', () => {
+  const ch = fresh({ xp: 6 });
+  const goal = get('mag.fire.firewall');
+  assert.deepEqual(R.route(ch, goal).map((a) => a.name), ['Spark', 'Floor is Lava', 'Firewall']);
+  assert.equal(R.learn(ch, goal), false);
+  for (const a of R.route(ch, goal)) assert.ok(R.learn(ch, a));
+  assert.equal(ch.xp, 0);
+  assert.equal(ch.mp, 9);
+  assert.equal(R.refund(ch, get('mag.fire.spark')), false);
+  assert.ok(R.refund(ch, goal));
+  assert.deepEqual([ch.xp, ch.mp], [3, 6]);
+});
+
+test('scores, proficiency and training feed the sheet', () => {
+  const owned = PATHS.get('dex.stealth').abilities.map((a) => a.id);
+  const d = R.derive(fresh({ owned }));
+  assert.deepEqual([d.scores.dex, d.mods.dex, d.spent, d.prof], [16, 3, 17, 3]);
+  assert.equal(d.skills.find((s) => s.name === 'Stealth').mod, 9);
+  assert.equal(d.saves.find((s) => s.key === 'dex').mod, 6);
+});
+
+test('armor and weapons need training', () => {
+  const items = [{ name: 'Plate', kind: 'armor', armor: 'heavy', equipped: true }, { name: 'Sword', kind: 'weapon', die: 'd8', equipped: true }];
+  const raw = R.derive(fresh({ items }));
+  assert.equal(raw.ac, 17);
+  assert.deepEqual([raw.attacks[1].hit, raw.attacks[1].mode], [0, -1]);
+  const owned = ['con.armor.light-armor', 'con.armor.medium-armor', 'con.armor.heavy-armor', 'wpn.melee.common-weapons', 'wpn.melee.rare-weapons'];
+  const trained = R.derive(fresh({ items, owned }));
+  assert.deepEqual([trained.attacks[1].hit, trained.attacks[1].mode, trained.untrained.length], [3, 0, 0]);
+});
+
+test('damage, healing, rests and limited uses', () => {
+  const ch = fresh({ owned: PATHS.get('wis.insight').abilities.map((a) => a.id) });
+  ch.temp = 5;
+  R.damage(ch, 8);
+  assert.deepEqual([ch.temp, ch.hp], [0, 17]);
+  const intent = get('wis.insight.read-intent');
+  const soul = get('wis.insight.old-soul');
+  assert.ok(R.spend(ch, intent) && R.spend(ch, intent) && R.spend(ch, soul));
+  assert.equal(R.spend(ch, intent), false);
+  R.rest(ch, false);
+  assert.deepEqual([R.usesLeft(ch, intent), R.usesLeft(ch, soul), ch.hp], [2, 0, 20]);
+  R.rest(ch, true);
+  assert.equal(R.usesLeft(ch, soul), 1);
+  R.damage(ch, 99);
+  R.damage(ch, 1);
+  assert.deepEqual([ch.hp, ch.death.fail], [0, 1]);
+  R.heal(ch, 3);
+  assert.deepEqual([ch.hp, ch.death.fail], [3, 0]);
+});
+
+test('dice stay in range and bad rolls are refused', () => {
+  for (let i = 0; i < 500; i++) {
+    const r = D.roll('2d6+3').total;
+    assert.ok(r >= 5 && r <= 15);
+    const c = D.d20(2, -1);
+    assert.ok(c.natural >= 1 && c.natural <= 20 && c.total === c.natural + 2);
+  }
+  assert.match(D.roll('2d6', { crit: true }).detail, /^4d6/);
+  for (const bad of ['', 'd', '2x6', '999d6', '1d1', '2d6++1', '2d6+']) assert.equal(D.parse(bad), null, bad);
+});
+
+test('damaged or hostile saves are made safe', () => {
+  const ch = clean({ id: '"><x', name: 5, xp: 'NaN', hp: 1e9, owned: ['mag.fire.explosion', 'mag.fire.spark', 'nope'], conditions: ['constructor'], items: [{ kind: 'armor', armor: '__proto__' }, null], uses: null });
+  assert.match(ch.id, /^[\w-]+$/);
+  assert.deepEqual([ch.name, ch.xp, ch.hp, ch.owned, ch.conditions, ch.items[0].armor], ['Unnamed', 0, 20, ['mag.fire.spark'], [], 'light']);
+  R.derive(ch);
+});
+
+test('characters from the first version arrive with their XP back', () => {
+  assert.deepEqual(store.characters.map((c) => [c.name, c.ancestry, c.xp]), [['Old Hand', 'Elf', 9]]);
+  assert.ok(saved.has('tabletopTraitState.backup'));
+});

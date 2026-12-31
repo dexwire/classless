@@ -1,47 +1,26 @@
-const CACHE_NAME = 'classless-v2';
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './style.css',
-  './script.js',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+// Offline support. Always tries the network first so updates show up at once,
+// and falls back to the last copy when there is no connection.
+const CACHE = 'classless-v3';
+const FILES = [
+  './', 'css/app.css', 'manifest.json', 'icon-192.png', 'icon-512.png',
+  'js/app.js', 'js/traits.js', 'js/rules.js', 'js/dice.js', 'js/sigil.js', 'js/store.js', 'js/cloud.js', 'js/config.js', 'vendor/cloud.js',
+  'fonts/grenze-gotisch-latin-wght-normal.woff2', 'fonts/alegreya-sans-latin-400-normal.woff2', 'fonts/alegreya-sans-latin-700-normal.woff2', 'fonts/alegreya-sans-latin-800-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
-  );
-  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('classless-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
 });
-
-// Cache-first for core assets, falling back to the network (and updating
-// the cache) for anything else.
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-    })
-  );
+  const url = new URL(event.request.url);
+  // Leaves sign-in and database traffic alone.
+  if (event.request.method !== 'GET' || url.origin !== location.origin || url.search) return;
+  event.respondWith(fetch(event.request).then((response) => {
+    if (response.ok) { const copy = response.clone(); caches.open(CACHE).then((cache) => cache.put(event.request, copy)); }
+    return response;
+  }).catch(async () => (await caches.match(event.request)) || (event.request.mode === 'navigate' ? caches.match('./') : Response.error())));
 });

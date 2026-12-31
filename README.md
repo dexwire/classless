@@ -1,0 +1,35 @@
+# Classless
+
+A tabletop game with no classes. Everyone starts with 20 HP and nothing else, then spends XP on any trait they like. Play it at https://dexwire.github.io/classless/
+
+## How it plays
+
+- **Rolls** work like D&D: d20 plus a modifier against a target number, with advantage, disadvantage and critical hits.
+- **Scores** start at 10. Each trait learned raises its score by 1, up to 20.
+- **Paths** have two shared steps, then fork into two branches. You can learn both. Steps cost 1, 2, then 3 and 4 XP on each branch.
+- **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
+- **Trading back** a trait is only possible while resting.
+
+## The code
+
+The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m http.server` and open http://localhost:8000. Run the tests with `npm test`.
+
+| File | What it holds |
+| --- | --- |
+| `js/traits.js` | Every trait, as editable text |
+| `js/rules.js` | How scores, attacks, rests and learning work |
+| `js/dice.js` | Dice |
+| `js/store.js`, `js/cloud.js` | Saving on the device and online |
+| `js/app.js`, `css/app.css` | The pages |
+| `server/` | The SpacetimeDB database, and the source of `vendor/cloud.js` |
+
+Saved characters store trait ids made from their names, so renaming a trait removes it from existing characters.
+
+## Switching on online saves
+
+1. Sign up at https://spacetimedb.com and create a SpacetimeAuth project. Its default client has a client ID.
+2. Add `https://dexwire.github.io/classless/` as a redirect URI for that client, and turn on the sign-in methods you want.
+3. Put the client ID in both `js/config.js` and `server/src/settings.ts`.
+4. Install the [SpacetimeDB CLI](https://spacetimedb.com/install), then run `cd server && npm install && spacetime login && spacetime publish -s maincloud classless`. If that name is taken, choose another and set it as `database` in `js/config.js`.
+
+After changing the database, regenerate the browser code with `spacetime generate --lang typescript --out-dir bindings -p .` and `npm run build`.
