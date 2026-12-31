@@ -2,6 +2,8 @@ import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
 import { inPlay } from './powers.js';
 import { ROOT, NODES, trailTo } from './tree.js';
 import * as R from './rules.js';
+import { PLAIN, HEALING, MAGIC, BREWS, CHARMS } from './gear.js';
+import { about, wear } from './goods.js';
 import * as D from './dice.js';
 import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
@@ -24,11 +26,9 @@ const PARTS = { traits: 'play', rolls: 'sheet', gear: 'sheet', story: 'sheet' };
 const START_XP = 3;
 const IDEAS = ['heal', 'fire', 'shield', 'hide', 'summon', 'beast', 'smite', 'song', 'trap', 'poison'];
 const COMMON_ITEMS = [
-  ['Dagger', { kind: 'weapon', die: 'd4' }], ['Club', { kind: 'weapon', die: 'd4' }], ['Shortsword', { kind: 'weapon', die: 'd6' }], ['Spear', { kind: 'weapon', die: 'd6' }],
-  ['Longsword', { kind: 'weapon', die: 'd8' }], ['Halberd', { kind: 'weapon', die: 'd10' }], ['Greataxe', { kind: 'weapon', die: 'd12' }],
-  ['Sling', { kind: 'weapon', die: 'd4', style: 'ranged' }], ['Shortbow', { kind: 'weapon', die: 'd6', style: 'ranged' }], ['Longbow', { kind: 'weapon', die: 'd8', style: 'ranged' }], ['Heavy crossbow', { kind: 'weapon', die: 'd10', style: 'ranged' }],
-  ['Leather armor', { kind: 'armor', armor: 'light' }], ['Chain shirt', { kind: 'armor', armor: 'medium' }], ['Plate armor', { kind: 'armor', armor: 'heavy' }], ['Shield', { kind: 'shield' }],
-  ['Rope, 50 ft', {}], ['Torch', { qty: 5 }], ['Rations', { qty: 5 }], ['Bedroll', {}], ['Healing potion (2d4+2)', {}],
+  ['Weapons', PLAIN.filter(([, i]) => i.kind === 'weapon').map(([name, i]) => [name, i])], ['Armor', PLAIN.filter(([, i]) => i.kind !== 'weapon').map(([name, i]) => [name, i])],
+  ['Potions', [...HEALING.map((d) => [`Healing potion (${d})`, {}]), ...MAGIC.map((d) => [`Magic potion (${d})`, {}]), ...Object.keys(BREWS).map((k) => [k, {}])]], ['Magic things to wear', Object.entries(CHARMS).map(([magic, [name]]) => [name, { kind: 'charm', magic }])],
+  ['Everything else', [['Rope, 50 ft', {}], ['Torch', { qty: 5 }], ['Rations', { qty: 5 }], ['Bedroll', {}]]],
 ];
 
 const ui = { page: 'home', id: null, tab: 'play', trail: null, pick: null, query: '', open: new Set(), creating: false, sheet: null, group: '', tray: false, pool: '', mode: 0, last: null, itemKind: 'weapon' };
@@ -496,25 +496,21 @@ function detail(ch, a) {
 }
 
 function gear(ch) {
-  const describe = (i) => [
-    i.kind === 'weapon' && `1${i.die} ${i.style}`, i.kind === 'armor' && R.ARMOR[i.armor].label, i.kind === 'shield' && '+2 AC',
-    i.bonus && `${signed(i.bonus)} bonus`,
-  ].filter(Boolean).join(', ');
   const kind = ui.itemKind;
   const option = (v, t, on) => `<option value="${v}"${on ? ' selected' : ''}>${t}</option>`;
   return `
   <section class="panel">
     <h2>Carried</h2>
     ${ch.items.length ? `<ul class="items">${ch.items.map((i) => `<li>
-      <span class="item-name"><strong>${esc(i.name)}</strong><small>${describe(i)}</small></span>
-      ${i.kind !== 'other' ? `<button class="chip" data-do="equip:${i.id}" aria-pressed="${i.equipped}">${i.equipped ? 'In use' : 'Use'}</button>` : ''}
+      <span class="item-name"><strong>${esc(i.name)}</strong><small>${esc(about(i))}</small></span>
+      ${!['other', 'scroll'].includes(i.kind) ? `<button class="chip" data-do="equip:${i.id}" aria-pressed="${i.equipped}">${i.equipped ? 'In use' : 'Use'}</button>` : ''}
       <span class="stepper"><button data-do="qty:${i.id}:-1" aria-label="One fewer ${esc(i.name)}"${i.qty <= 1 ? ' disabled' : ''}>−</button><b>${i.qty}</b><button data-do="qty:${i.id}:1" aria-label="One more ${esc(i.name)}">+</button></span>
       <button class="quiet" data-do="drop:${i.id}" aria-label="Remove ${esc(i.name)}">Remove</button></li>`).join('')}</ul>` : '<p>Empty pockets.</p>'}
     ${ui.adding ? '' : `<div class="row"><button class="primary with-icon" data-do="addgear">${icon('cra')}Add gear</button></div>`}
   </section>
   ${ui.adding ? `<section class="panel" id="add-gear">
     <div class="row"><h2>Add gear</h2><button class="quiet" data-do="addgear">Close</button></div>
-    <label>Common items<select data-change="common"><option value="">Choose one to add it</option>${COMMON_ITEMS.map(([name], n) => option(n, name)).join('')}</select></label>
+    <label>Common items<select data-change="common"><option value="">Choose one to add it</option>${COMMON_ITEMS.map(([group, list], n) => `<optgroup label="${group}">${list.map(([name], k) => option(`${n}.${k}`, name)).join('')}</optgroup>`).join('')}</select></label>
     <form data-form="item" class="item-form">
       <h3>Or make your own</h3>
       <label>Name<input name="name" maxlength="60" required autocomplete="off" data-keep="item-name" /></label>
@@ -724,9 +720,8 @@ const change = {
   equip(ch, id) {
     const item = ch.items.find((i) => i.id === id);
     if (!item) return;
-    item.equipped = !item.equipped;
-    // You can wear one suit of armor and carry one shield at a time.
-    if (item.equipped && item.kind !== 'weapon') for (const i of ch.items) if (i !== item && i.kind === item.kind) i.equipped = false;
+    const wrong = wear(ch, item);
+    if (wrong) record({ label: item.name, note: wrong });
   },
   qty(ch, id, n) { const item = ch.items.find((i) => i.id === id); if (item) item.qty = Math.max(1, Math.min(9999, item.qty + +n)); },
   drop(ch, id) {
@@ -861,6 +856,7 @@ function giveItem(ch, data) {
   const item = cleanItem({ ...data, id: newId() });
   // Weapons are ready to use. Armor goes on only if nothing is worn yet.
   item.equipped = item.kind === 'weapon' || (['armor', 'shield'].includes(item.kind) && !ch.items.some((i) => i.kind === item.kind && i.equipped));
+  if (item.kind === 'charm') wear(ch, item, true);
   ch.items.push(item);
   ui.adding = false;
 }
@@ -903,7 +899,7 @@ document.addEventListener('change', async (event) => {
   if (kind?.startsWith('dm:')) { dm.changed(kind.split(':').slice(1), event.target); return; }
   if (kind === 'kind') { ui.itemKind = event.target.value; const typed = $('[data-keep="item-name"]').value; render(); $('[data-keep="item-name"]').value = typed; }
   if (kind === 'common' && event.target.value !== '') {
-    const [name, data] = COMMON_ITEMS[+event.target.value];
+    const [group, at] = event.target.value.split('.').map(Number), [name, data] = COMMON_ITEMS[group][1][at];
     const ch = current();
     giveItem(ch, { ...data, name });
     touch(ch);

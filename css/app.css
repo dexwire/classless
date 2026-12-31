@@ -701,3 +701,16 @@ button.bar.xp.some:hover:not(:disabled) { background: var(--primary); }
 .world-page .plan canvas { width: 100%; height: auto; border-radius: 0.6rem; } .world-page .plan { padding: 0.35rem; }
 @media (min-width: 900px) { .stages { top: 1rem; left: 1rem; } }
 .world-page .plans { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+
+/* Markets, and what a hero carries */
+.goods li { display: flex; align-items: center; gap: 0.7rem; padding-block: 0.65rem; border-bottom: 1px solid var(--line); }
+.goods li:last-child { border-bottom: 0; }
+.goods .icon { width: 2rem; height: 2rem; color: var(--primary); }
+.goods .item-name { flex: 1 1 0; }
+.goods .up { color: var(--good); font-weight: 700; } .goods .warn { color: var(--muted); font-style: italic; }
+.goods .buy { flex: none; display: grid; justify-items: center; min-width: 5.6rem; line-height: 1.15; } .goods .buy small { color: inherit; white-space: nowrap; }
+#market { display: grid; gap: 0.8rem; min-width: 0; }
+#market .shelves { position: sticky; top: -1.3rem; z-index: 1; } #market .shelves { grid-auto-columns: auto; } #market .shelves button { padding-inline: 0.3rem; min-width: 0; }
+@media (max-width: 480px) { dialog:has(#market) { padding: 1rem 0.8rem; width: calc(100vw - 1rem); } #market .shelves { top: -1rem; gap: 0; } #market .shelves button { font-size: 1rem; } }
+#market .said { color: var(--good); font-weight: 700; } #market .said.bad { color: var(--bad); } #market .said:empty { display: none; }
+.purse b { color: var(--primary); font-size: 1.25rem; }

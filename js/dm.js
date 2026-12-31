@@ -12,7 +12,7 @@ import { IDEAS } from './ideas.js';
 import * as M from './dungeon.js';
 import * as C from './campaign.js';
 
-addIcons(pictures);
+addIcons({ ...pictures, 'g.shop': 'M72 56h368l48 128a52 52 0 0 1-98 24 54 54 0 0 1-89 0 54 54 0 0 1-90 0 54 54 0 0 1-89 0 52 52 0 0 1-98-24zM72 262q34 8 58-12v110h252V250q24 20 58 12v194H72z' });
 
 const DM_TABS = [['world', 'World', 'g.globe'], ['play', 'Quick dungeon', 't.door'], ['story', 'Story', 't.rumor'], ['fight', 'Fight', 't.fight'], ['dungeon', 'Sketches', 't.dungeon']];
 export const DM_PAGES = ['play', 'story', 'fight', 'world', 'dungeon', 'enemies'];

@@ -4,8 +4,7 @@ import { store } from './store.js';
 import { icon } from './icons.js';
 import { PLACES } from './places.js';
 import * as A from './atlas.js';
-import { POTION } from './world.js';
-import { purse } from './rules.js';
+import { power } from './world.js';
 import { makeTown, blankTown, resident } from './town.js';
 import { atlasPicture, landPicture, sitePicture } from './atlasart.js';
 import { makeAtlasView } from './atlasview.js';
@@ -61,8 +60,14 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   function share() {
     const w = game(), m = mine();
     if (guest() || !w || !m) return;
-    const next = m.shared ? A.forTable(m, w.id) : null;
-    if (JSON.stringify(next) !== JSON.stringify(w.atlas)) { w.atlas = next; table.touched(); }
+    const next = m.shared ? A.forTable(m, w.id) : null, shop = marketNow(w, m);
+    if (JSON.stringify([next, shop]) !== JSON.stringify([w.atlas, w.market || null])) { w.atlas = next; w.market = shop; table.touched(); }
+  }
+  // The market the party can walk to right now. New goods come in every night.
+  function marketNow(w, m) {
+    const inside = A.findGame(m, w.id), at = A.marketOf(m);
+    if (!at || (inside && !A.SELLS[inside.s.k] && A.isAt(m, inside.s, inside.home))) return null;
+    return { seed: `${at.site.id}-${at.day}-${w.nights || 0}`, name: at.name, size: at.size, level: power(w).tier, sells: at.sells };
   }
   // The world around a dungeon that the app runs. It is made the first time the
   // party comes out, and used again by every later game of that kind.
@@ -88,6 +93,7 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   }
   // Somebody took the way out, so everyone looks at the map now.
   function outside() { journey(); const m = mine(); if (!auto()) return; a.town = m.inTown; m.shown += 1; Object.assign(a, { tab: 'places', sel: null, full: false, placing: null, brush: '' }); changed(); location.hash = '#/world'; }
+  const at = (m, id) => { const x = A.findGame(m, id); return x ? [x.s, x.home] : [m.party]; };
   const shot = () => { const m = mine(); return m ? JSON.stringify({ land: m.land, river: m.river, road: m.road, sites: m.sites, party: m.party, inTown: m.inTown }) : ''; };
   // One change that can be taken back.
   function edit(fn, fresh = true) { const was = shot(), wrong = fn(map()); if (was !== shot()) a.past = [...a.past, was].slice(-40); if (fresh) view.fresh(); changed(); if (typeof wrong === 'string' && wrong) note(wrong); }
@@ -133,18 +139,21 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
   const kindOf = (s) => (s.k === 'dungeon' ? PLACES[s.place]?.name || 'Dungeon' : s.k === 'label' ? 'Name of a region' : A.kindsOf(map())[s.k]);
   const here = (s) => A.isAt(world(), s, home());
   const isTown = (s) => !home() && A.TOWNS.includes(s.k);
+  const sellers = () => A.marketOf(world())?.site;
+  // Shown wherever the party can shop: on the town itself and on the buildings that sell.
+  const shops = (s) => { const at = game()?.market && sellers(); return at && (at.id === s.id || (home()?.id === at.id && A.SELLS[s.k])) ? `<div class="row wrap"><button class="primary large with-icon" data-do="game:market${home() && A.SELLS[s.k].length < 3 ? `:${A.SELLS[s.k][0]}` : ''}">${icon('g.shop')}<span>${home() ? 'See what they sell' : 'Visit the market'}</span></button></div>` : ''; };
 
   function card(s) {
     const back = btn('unselect', '‹ Back', 'quiet');
     const head = `<div class="self">${s.k === 'label' ? icon('g.brush') : pic('site', s.id)}<div><h2>${esc(s.name || kindOf(s))}</h2><small>${esc([kindOf(s), here(s) && 'the party is here', s.hidden && 'secret'].filter(Boolean).join(', '))}</small></div></div>`;
-    if (guest()) return `${back}${head}${s.town ? btn(`into:${s.id}`, 'Look at the streets', 'primary large') : ''}`;
+    if (guest()) return `${back}${head}${shops(s)}${s.town ? btn(`into:${s.id}`, 'Look at the streets', 'primary large') : ''}`;
     if (auto()) return `${back}${head}${outing(s)}`;
     if (isTown(s) && !s.town && a.plans.length) return `${btn('noplans', '‹ Back', 'quiet')}<h2>Which one looks like ${esc(s.name || 'it')}?</h2>
       <div class="plans">${a.plans.map((_, i) => btn(`plan:${i}`, pic('plan', i), 'plan', ` aria-label="Choose drawing ${i + 1}"`)).join('')}</div><div class="row wrap">${btn(`plans:${s.id}`, 'Three others', 'calm')}</div>`;
     const d = linked(s), built = isTown(s), into = s.k !== 'label' && !s.sketch && !built, crowd = d && d.heroes.length;
     const streets = !built ? '' : `<div class="row wrap">${s.town ? btn(`into:${s.id}`, 'Open the streets', 'primary large') : `${btn(`scratch:${s.id}`, 'Build it from scratch', 'primary large')}${btn(`plans:${s.id}`, 'Draw it for me', 'primary large')}`}${here(s) ? '' : btn(`goto:${s.id}`, 'Party goes here', 'calm')}</div>
       <p class="muted">${s.town ? `${s.town.sites.filter((x) => x.k !== 'label').length} buildings and places.` : 'Streets, houses, shops and what waits underneath.'}</p>${d && !s.town ? btn(`enter:${s.id}`, `Go into ${esc(d.name)}`, 'calm') : ''}`;
-    return `${back}${head}${streets}
+    return `${back}${head}${shops(s)}${streets}
       ${into ? `<div class="row wrap">${btn(`enter:${s.id}`, d?.open ? 'Go back in' : 'Go inside', 'primary large')}${here(s) ? '' : btn(`goto:${s.id}`, 'Party goes here', 'calm')}</div>
         <p class="muted">${d ? `${d.rooms} ${d.rooms === 1 ? 'room' : 'rooms'} built${crowd ? `, with ${esc(d.heroes.join(', '))}` : ''}.` : s.game ? 'That dungeon was deleted. Going inside starts a new one.' : `Going inside starts a new dungeon here: ${PLACES[s.place || A.FITS[s.k] || 'crypt'].name.toLowerCase()}.`}</p>` : ''}
       ${s.sketch ? `<div class="row wrap">${btn(`sketch:${s.sketch}`, 'Open the sketch', 'primary large')}${here(s) ? '' : btn(`goto:${s.id}`, 'Party goes here', 'calm')}</div>` : ''}
@@ -157,13 +166,11 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
 
   // What the party can do at a place when the app runs the game.
   function outing(s) {
-    const d = linked(s), w = game();
+    const d = linked(s);
     if (s.k === 'label') return '';
-    if (s.town) return `<div class="row wrap">${btn(`into:${s.id}`, 'Open the streets', 'primary large')}${btn(`stay:${s.id}`, 'Stay the night', 'calm')}</div>`;
+    if (s.town) return `<div class="row wrap">${btn(`into:${s.id}`, 'Open the streets', 'primary large')}${btn(`market:${s.id}`, 'Go to the market', 'calm')}${btn(`stay:${s.id}`, 'Stay the night', 'calm')}</div>`;
     if (A.SAFE.includes(s.k)) {
-      const buyers = w.units.filter((u) => u.kind === 'hero' && !u.owner && w.sheets[u.charId]);
-      return `<p>Friendly people, warm beds and somebody who sells potions.</p><div class="row wrap">${btn(`stay:${s.id}`, 'Stay the night', 'primary large')}</div>
-        ${here(s) && buyers.length ? `<h3>Healing potions, ${POTION} silver each</h3><div class="row wrap">${buyers.map((u) => { const rich = purse(w.sheets[u.charId]); return `<button class="calm" data-do="game:potion:${u.id}"${rich < POTION ? ' disabled' : ''}>One for ${esc(u.name)}<small> (has ${Math.floor(rich)} silver)</small></button>`; }).join('')}</div>` : ''}`;
+      return `<p>${s.k === 'inn' ? 'Warm beds, and somebody who sells potions.' : 'Warm beds, and a market with weapons, armor, potions and magic.'}</p><div class="row wrap">${btn(`market:${s.id}`, `${icon('g.shop')}<span>${s.k === 'inn' ? 'Buy and sell' : 'Go to the market'}</span>`, 'primary large with-icon')}${btn(`stay:${s.id}`, 'Stay the night', 'calm')}</div>`;
     }
     return `${s.done ? '<p>You cleared this one.</p>' : '<p>Enemies here are as strong as you are when you go in.</p>'}<div class="row wrap">${btn(`enter:${s.id}`, d ? 'Go back in' : 'Go inside', s.done ? 'calm' : 'primary large')}</div>`;
   }
@@ -234,7 +241,9 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     if (a.note) return `<p>${esc(a.note)}</p>`;
     if (a.placing) return `<p>${a.placing.move ? 'Tap the new spot.' : a.placing.party ? 'Tap where the party is.' : `Tap the map to add: <b>${esc(a.placing.name)}</b>`}</p>${btn('stopplacing', a.placing.once ? 'Cancel' : 'Done', a.placing.once ? 'calm' : 'primary')}`;
     const said = meet.line();
-    if (said || guest()) return said;
+    if (said) return said;
+    if (simple() && !a.sel && game()?.market) return `<p>The party is in <b>${esc(game().market.name)}</b>.</p><button class="primary with-icon" data-do="game:market">${icon('g.shop')}<span>Market</span></button>`;
+    if (guest()) return '';
     if (auto()) return a.sel ? '' : '<p>Tap a dungeon to explore it, or a town to rest.</p>';
     if (a.sel || a.brush) return '';
     const n = map().sites.length;
@@ -371,6 +380,8 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     placeparty() { a.placing = { party: true, once: true }; a.full = false; paint(); },
     sketch: (id) => openSketch(id),
     goto(id) { const x = mine() && A.findSite(mine(), id); if (!x) return; const { s } = x; edit(() => arrive(s, x.home), false); note(`The party ${x.home ? 'walks' : 'travels'} to ${s.name || kindOf(s)}.`); if (!$('.world-page')) location.hash = '#/world'; },
+    // In a game the app runs, a tap takes the party to the market and opens it.
+    market(id) { const x = A.findSite(mine(), id); if (!x) return; if (!A.isAt(mine(), x.s, x.home)) { arrive(x.s, x.home); mine().at = game().id; a.sel = id; changed(); } share(); table.run('market'); },
     stay(id) { const x = A.findSite(mine(), id), { s } = x; arrive(s, x.home); mine().at = game().id; changed(); table.run('rest'); note(`Everyone sleeps well in ${s.name}.`); },
     enter(id) {
       const m = mine(), found = m && A.findSite(m, id), s = found?.s, away = auto() && s?.game !== game().id;
@@ -457,7 +468,8 @@ export function worldMaps({ $, esc, dialog, bin, gone, table, sketches, openSket
     } else {
       // Opened from the Play page: the party stands wherever that dungeon is.
       if (w.auto.rooms) { const m = all().list.find((x) => x.sites.length && A.findGame(x, w.id)); if (m) all().open = m.id; }
-      if (seen?.id !== w.id) { const m = mine(), x = m && A.findGame(m, w.id); if (x) { A.walkTo(m, x.s, x.home); a.town = x.home?.id || null; saveNow(); } }
+      // In a game the app runs, going back inside is walking back there from the market.
+      if (seen?.id !== w.id || (w.auto.rooms && location.hash === '#/play' && mine()?.party && !A.isAt(mine(), ...at(mine(), w.id)))) { const m = mine(), x = m && A.findGame(m, w.id); if (x) { A.walkTo(m, x.s, x.home); a.town = x.home?.id || null; saveNow(); } }
       seen = { id: w.id };
       share();
     }

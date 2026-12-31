@@ -54,3 +54,6 @@ export function d20(mod = 0, mode = 0) {
   const dice = rolls.map((value, i) => ({ sides: 20, value, dropped: i !== kept }));
   return { natural, dice, total: natural + mod, detail: `${shown} ${mod < 0 ? '−' : '+'} ${Math.abs(mod)}` };
 }
+
+// The same seed always gives the same row of numbers from 0 to 1.
+export function seeded(seed) { let h = seed >>> 0; return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

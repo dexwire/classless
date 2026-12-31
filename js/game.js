@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { die } from './dieshape.js';
 import { ABILITIES, DISCIPLINES } from './traits.js';
 import { PLACES } from './places.js';
-import { CONDITIONS, derive, canUse } from './rules.js';
+import { CONDITIONS, derive, canUse, purse } from './rules.js';
 import * as W from './world.js';
 import { usable, powerOf, inPlay } from './powers.js';
 import * as C from './campaign.js';
@@ -13,6 +13,9 @@ import * as N from './net.js';
 import * as V from './voice.js';
 import { makeBoard } from './board.js';
 import { meeting } from './meet.js';
+import { market, picOf, coins } from './market.js';
+import { about } from './goods.js';
+import { drinking } from './gear.js';
 import { nameDungeon } from './atlas.js';
 import { tidy } from './decide.js';
 import { roomPicture, paintProp, paintToken, picture, T } from './art.js';
@@ -27,6 +30,9 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
   let games = null, gamesKey = '', world = null, foeTimer = 0, saveTimer = 0, noteTimer = 0, popTimer = 0, sentSheet = 0;
   const board = makeBoard(tap);
   const meet = meeting({ esc, btn: (...x) => btn(...x), now: () => ({ world, guest: guest(), g, mine: heroes().filter((u) => (guest() ? u.owner === net.seat : !u.owner)) }) });
+
+  // Players shop for themselves. The dungeon master's device shops for everyone without a phone, or for all of them.
+  const shop = market({ $, esc, dialog, btn: (...x) => btn(...x), send: (i) => send(i), now: () => ({ world, first: actor()?.kind === 'hero' ? actor().id : null, mine: heroes().filter((u) => (guest() ? u.owner === net.seat : master() || !u.owner)) }) });
 
   // ---------- Games saved on this device ----------
 
@@ -231,11 +237,12 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (!W.grid(world, !master()).cells.has(`${x},${y}`) && !d) { g.unit = null; paint(); return; }
     send({ do: 'move', unit: u.id, x, y });
   }
+  const casting = () => (g.aim.scroll ? { do: 'scroll', unit: actor().id, id: g.aim.scroll } : { do: 'ability', unit: actor().id, id: g.aim.a.id });
   function aimAt(x, y, here) {
-    const { a, aim } = g.aim, u = actor();
-    if (aim.at === 'spot') { g.aim = null; send({ do: 'ability', unit: u.id, id: a.id, x, y }); return; }
+    const { aim } = g.aim, u = actor();
+    if (aim.at === 'spot') { const c = casting(); g.aim = null; send({ ...c, x, y }); return; }
     if (!here || (aim.at === 'foe' && here === u)) { note(aim.at === 'foe' ? 'Tap an enemy.' : 'Tap yourself or a friend.'); return; }
-    const intent = g.aim.i === undefined ? { do: 'ability', unit: u.id, id: a.id, target: here.id } : { do: 'attack', unit: u.id, i: g.aim.i, target: here.id };
+    const intent = g.aim.i === undefined ? { ...casting(), target: here.id } : { do: 'attack', unit: u.id, i: g.aim.i, target: here.id };
     g.aim = null;
     g.target = null;
     send(intent);
@@ -349,6 +356,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     if (target && u.kind === 'hero') return targetLine(u, target);
     if (t && u.kind !== 'hero') return plays(u) ? `<p><b>${esc(u.name)}</b> is taking a turn…</p>` : `<p><b>${esc(u.name)}.</b> ${steps(u.steps)}${u.act ? ', one attack' : ''}. Tap to move.</p>${btn('playfoe', 'Play it for me', 'calm')}${btn('end', 'End turn', 'primary')}`;
     const near = around(u);
+    if (!t && world.market && !near && u.kind === 'hero') return `<p>The party is in <b>${esc(world.market.name)}</b>.</p>${btn('market', `${icon('g.shop')}<span>Market</span>`, 'primary with-icon')}`;
     if (t) {
       if (u.hp === 0) { const dead = sheet(u)?.death; return dead && dead.pass < 3 && dead.fail < 3 && u.act > 0 ? `<p><b>${esc(u.name)}</b> is dying: ${dead.pass} good, ${dead.fail} bad.</p>${btn('do:death', 'Roll a death save', 'primary')}` : `<p><b>${esc(u.name)}</b> is down.</p>${btn('end', 'End turn', 'primary')}`; }
       return `<p><b>${guest() || heroes().length === 1 ? 'Your turn' : `${esc(u.name)}’s turn`}.</b> ${steps(u.steps)}${u.act > 1 ? `, ${u.act} actions` : u.act > 0 ? ', one action' : more(u) ? ', one more attack' : ''}.</p>${u.act > 0 ? near : ''}${btn('end', 'End turn', u.act > 0 ? 'calm' : 'primary')}`;
@@ -405,11 +413,12 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     const active = d.owned.filter(usable), always = d.owned.filter((a) => !usable(a) && !powerOf(a).dm), ask = d.owned.filter((a) => powerOf(a).dm);
     const powers = active.map((a) => tile(`cast:${a.id}`, a.path.id, a.name, canUse(ch, a) ? [a.mp && `${a.mp} MP`, a.dmg || (a.heal && `heals ${a.heal}`)].filter(Boolean).join(', ') || (powerOf(a).free ? 'Free' : 'Ready') : 'Rest first', a.path.hue, !canUse(ch, a), turnNow && (world.mode !== 'fight' || u.act > 0 || W.isFree(u, a))));
     const asks = ask.map((a) => tile(`cast:${a.id}`, a.path.id, a.name, 'Needs a dungeon master', a.path.hue, world.auto.rooms, turnNow));
-    const drinks = ch.items.filter((i) => /potion.*\d+d\d+/i.test(i.name)).map((i) => tile(`drink:${i.id}`, 'cra', i.name.replace(/ *\(.*/, ''), i.name.match(/\((.*)\)/)?.[1] || '', 350));
+    const drinks = ch.items.filter((i) => i.kind === 'other' && drinking(i.name)).map((i) => tile(`drink:${i.id}`, 'cra.alchemy', `${i.name.replace(/ *\(.*/, '')}${i.qty > 1 ? ` × ${i.qty}` : ''}`, esc(drinking(i.name).text), 350));
+    const scrolls = ch.items.filter((i) => i.kind === 'scroll').map((i) => tile(`read:${i.id}`, ABILITIES.get(i.spell).path.id, `${i.name}${i.qty > 1 ? ` × ${i.qty}` : ''}`, 'Works once', ABILITIES.get(i.spell).path.hue));
     const moves = world.mode === 'fight' ? [tile('do:dash', 'dex.mobility', 'Run', 'Move twice as far', 130), tile('do:dodge', 'dex.reaction', 'Dodge', 'Harder to hit', 60), tile('do:hide', 'dex.stealth', 'Hide', 'Then strike first', 280)] : [];
     return `${selfHead(u, ch, d)}
       ${world.mode === 'fight' && !myTurn() ? '<p class="muted">You can act on your turn.</p>' : ''}
-      <ul class="tiles">${[...weapons, ...powers, ...drinks, ...moves, ...asks].join('')}</ul>
+      <ul class="tiles">${[...weapons, ...powers, ...drinks, ...scrolls, ...moves, ...asks].join('')}</ul>
       ${always.length ? `<details${ui('always')}><summary>Always on (${always.length})</summary><ul class="always">${always.map((a) => `<li><strong>${esc(a.name)}</strong><small>${esc(inPlay(a))}</small></li>`).join('')}</ul></details>` : ''}
       ${turn() === u ? btn('end', 'End turn', 'primary') : ''}
       ${ch.xp && world.mode !== 'fight' ? `<a class="button calm" href="#/c/${ch.id}/traits">Learn something new, ${ch.xp} XP</a>` : ''}`;
@@ -427,7 +436,8 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       <div class="stats"><div class="stat"><span>Armor</span><b>${d.ac}</b></div><div class="stat"><span>Steps</span><b>${u.speed}</b></div><div class="stat"><span>XP</span><b>${ch.xp}</b></div></div>
       <h3>Try something</h3><div class="chips">${DISCIPLINES.map((x) => btn(`check:score:${x.key}`, `${x.name} <b>${signed(d.mods[x.key])}</b>`, 'chip')).join('')}</div>
       <details><summary>Skills</summary><div class="chips">${d.skills.map((s) => btn(`check:skill:${s.name}`, `${s.name} <b>${signed(s.mod)}</b>`, 'chip')).join('')}</div></details>
-      <details><summary>Carried</summary><p>${ch.items.map((i) => esc(i.name + (i.qty > 1 ? ` × ${i.qty}` : ''))).join(', ') || 'Nothing yet.'}</p><p class="muted">${['gold', 'silver', 'copper'].filter((c) => ch.coins[c]).map((c) => `${ch.coins[c]} ${c}`).join(', ') || 'No coins.'}</p></details>
+      ${world.market ? btn('market', `${icon('g.shop')}<span>The market in ${esc(world.market.name)}</span>`, 'primary with-icon') : ''}
+      <details${ui('bag')}><summary>Carried, and ${coins(purse(ch))}</summary>${ch.items.length ? `<ul class="goods">${ch.items.map((i) => `<li>${icon(picOf(i))}<span class="item-name"><strong>${esc(i.name)}${i.qty > 1 ? ` × ${i.qty}` : ''}</strong><small>${esc(about(i))}</small></span>${['weapon', 'armor', 'shield', 'charm'].includes(i.kind) ? btn(`wear:${i.id}`, i.equipped ? 'In use' : 'Use', 'chip', ` aria-pressed="${i.equipped}" aria-label="${i.equipped ? 'Stop using' : 'Use'} ${esc(i.name)}"`) : ''}</li>`).join('')}</ul>` : '<p>Nothing yet.</p>'}</details>
       <details><summary>Token color</summary><div class="chips">${W.HERO_COLORS.map((h) => btn(`color:${h}`, '', 'swatch', ` style="--hue:${h}" aria-label="Color ${h}" aria-pressed="${u.hue === h}"`)).join('')}</div></details>
       <a class="button calm" href="#/c/${ch.id}/play">Open the full sheet</a>${!guest() && !master() && world.mode === 'explore' ? btn('rest', 'Sleep until morning', 'calm') : ''}${add}`;
   }
@@ -577,6 +587,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     // Something new to decide opens by itself, unless a room is being built.
     if (g.topic !== meet.topic()) { g.topic = meet.topic(); if (g.topic && $('.table-page .game-panel')) $('.game-panel').scrollTop = 0; if (g.topic && !(master() && world.ask)) Object.assign(g, { tab: master() ? 'people' : 'party', page: '', full: false, voter: null }); }
     hooks.news(world);
+    shop.refresh();
     const root = $('.table-page');
     if (!root) return;
     if (!tabs().some(([k]) => k === g.tab) || (wide() && g.tab === 'map')) g.tab = tabs()[1][0];
@@ -706,6 +717,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
   // ---------- Buttons ----------
 
   const acts = {
+    ...shop.acts,
     tab(k) { Object.assign(g, { tab: k, full: g.full && k !== 'map', page: '' }); if (k !== 'build') g.placing = null; $('.game-panel').scrollTop = 0; paint(); },
     full() { g.full = !g.full; paint(); },
     zoom(k) { board.zoom(+k); },
@@ -721,6 +733,9 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     notalk() { g.talk = false; paint(); },
     steal() { g.talk = false; send({ do: 'steal', unit: actor().id, target: g.target }); },
     cast(id) { const a = ABILITIES.get(id), u = actor(), aim = W.aimOf(a, world, u), alone = aim.at === 'friend' && !units().some((x) => x.kind === 'hero' && x !== u); if (powerOf(a).dm || alone || !['foe', 'friend', 'spot'].includes(aim.at)) { showMap(); send({ do: 'ability', unit: u.id, id, ...(alone ? { target: u.id } : {}) }); } else aimWith({ a, aim }); },
+    // A scroll is aimed like the ability it holds.
+    read(id) { const u = actor(), i = sheet(u)?.items.find((x) => x.id === id), a = i && ABILITIES.get(i.spell); if (!a) return; const aim = W.aimOf(a, world, u), alone = aim.at === 'friend' && !units().some((x) => x.kind === 'hero' && x !== u); if (alone || !['foe', 'friend', 'spot'].includes(aim.at)) { showMap(); send({ do: 'scroll', unit: u.id, id, ...(alone ? { target: u.id } : {}) }); } else aimWith({ a, aim, scroll: id }); },
+    wear(id) { send({ do: 'wear', unit: (actor()?.kind === 'hero' ? actor() : heroes()[0]).id, id }); },
     drink(id) { send({ do: 'drink', unit: actor().id, id }); },
     toexit() { const u = actor(), p = world.props.find((x) => x.k === 'exit'); if (p) goAnd(u, p, { do: 'use', unit: u.id, id: p.id }); },
     unaim() { g.aim = null; paint(); },
@@ -777,7 +792,6 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
     fight() { change(W.startFight); },
     stop() { change((w) => W.master.stop(w)); },
     rest() { change((w) => W.master.rest(w)); },
-    potion(id) { change((w) => W.master.potion(w, id)); },
     xp(n) { change((w) => W.master.xp(w, +n)); },
     xpfor(id, n) { change((w) => W.master.xp(w, +n, id)); },
     playfoe() { const id = world.turn; const go = () => { if (world.turn !== id) return; W.foeStep(world); after(); if (world.turn === id) setTimeout(go, board.wait() + 400); }; go(); },
