@@ -100,6 +100,60 @@ test('a party that explores by itself fights, wins or falls, and never gets stuc
   assert.ok(fights > 10 && won > 0, `${fights} attacks, ${won} fights won`);
 });
 
+test('a dungeon the app runs always has an end, and the way out leads to the map', () => {
+  for (let run = 0; run < 28; run++) {
+    const w = W.newWorld({ place: W.placeNames[run % 14] });
+    W.addHero(w, hero('ann'));
+    w.auto.rooms = true;
+    for (let i = 0; i < 300 && !w.done; i++) {
+      // Every enemy falls, so only the way through the dungeon is tried here.
+      if (w.mode === 'fight') { W.master.hurt(w, w.units.find((u) => u.kind === 'foe' && !u.out && W.shown(w, u)).id, 9999); continue; }
+      const u = w.units.find((x) => x.kind === 'hero');
+      if (u.hp < u.max) W.master.rest(w);
+      if (explore(w)) continue;
+      const p = w.props.find((x) => x.k === 'trapdoor');
+      assert.ok(p, 'a way on');
+      const c = [...W.reach(w, u).values()].find((s) => !s.taken && W.far(s, p) <= 1);
+      W.act(w, null, { do: 'move', unit: u.id, x: c.x, y: c.y });
+      assert.equal(W.act(w, null, { do: 'use', unit: u.id, id: p.id }), '');
+    }
+    assert.ok(w.done && w.won === 1, `${w.place} ends`);
+    assert.ok(w.rooms.length <= 14);
+    const u = w.units.find((x) => x.kind === 'hero'), exit = w.props.find((p) => p.k === 'exit');
+    Object.assign(u, [...W.reach(w, u).values()].filter((s) => !s.taken && W.far(s, exit) <= 1).map(({ x, y }) => ({ x, y }))[0]);
+    assert.equal(W.act(w, null, { do: 'use', unit: u.id, id: exit.id }), '');
+    assert.ok(w.out);
+    assert.equal(W.cleanWorld(JSON.parse(JSON.stringify(w))).done, true);
+  }
+});
+
+test('enemies grow with every few XP, and never faster than the party can follow', () => {
+  let last = 0;
+  for (let xp = 0; xp <= 300; xp += 3) { assert.ok(W.might(xp) > last); last = W.might(xp); }
+  const strength = (xp) => { const w = W.newWorld(); W.addHero(w, hero('ann', { xp })); return W.power(w).power; };
+  assert.ok(strength(60) > strength(20) && strength(20) > strength(0));
+  const w = W.newWorld();
+  W.addHero(w, hero('ann')); w.auto.rooms = true;
+  const early = W.pace(w); w.won = 3;
+  assert.ok(W.pace(w) > early);
+});
+
+test('a beaten party with no dungeon master wakes up at the start', () => {
+  const w = W.newWorld();
+  const a = W.addHero(w, hero('ann')); w.auto.rooms = true;
+  for (let i = 0; i < 80 && w.mode !== 'fight'; i++) explore(w);
+  const foes = w.units.filter((u) => u.kind === 'foe').length;
+  assert.ok(foes);
+  w.sheets[a.charId].hp = 0; w.sheets[a.charId].death.fail = 3; W.refresh(w, a);
+  W.nextTurn(w);
+  assert.equal(w.mode, 'explore');
+  assert.equal(W.roomOf(w, a), w.rooms[0]);
+  assert.equal(a.hp, a.max);
+  assert.ok(!w.units.some((u) => u.kind === 'foe' && W.shown(w, u)));
+  for (let i = 0; i < 80 && w.mode !== 'fight'; i++) explore(w);
+  assert.equal(w.mode, 'fight', 'they are still in there');
+});
+
 test('players act only for their own character and only on their turn', () => {
   const w = world();
   const [a, b] = w.units;

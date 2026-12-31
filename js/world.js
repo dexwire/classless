@@ -24,7 +24,7 @@ export const PROPS = {
   chest: { name: 'Chest', b: 1, use: 'Open the chest' }, fountain: { name: 'Fountain', b: 1, use: 'Drink from the fountain' }, altar: { name: 'Altar', b: 1, use: 'Touch the altar', glow: 1 },
   shelf: { name: 'Bookshelf', b: 1, use: 'Search the shelves' }, fire: { name: 'Fire', b: 1, use: 'Rest by the fire', glow: 1 }, lever: { name: 'Lever', b: 1, use: 'Pull the lever' },
   crate: { name: 'Crate', b: 1, use: 'Break the crate' }, barrel: { name: 'Barrel', b: 1, use: 'Break the barrel' }, jar: { name: 'Jar', b: 1, use: 'Break the jar' }, coins: { name: 'Coins', use: 'Take the coins' },
-  stairs: { name: 'Stairs down', use: 'Go down the stairs' }, up: { name: 'Stairs up', use: 'Go up the stairs' }, trapdoor: { name: 'Trap door', use: 'Climb down the trap door' }, ladder: { name: 'Ladder up', use: 'Climb up the ladder' }, portal: { name: 'Door to elsewhere', use: 'Go through the door' },
+  stairs: { name: 'Stairs down', use: 'Go down the stairs' }, up: { name: 'Stairs up', use: 'Go up the stairs' }, trapdoor: { name: 'Trap door', use: 'Climb down the trap door' }, ladder: { name: 'Ladder up', use: 'Climb up the ladder' }, portal: { name: 'Door to elsewhere', use: 'Go through the door' }, exit: { name: 'Way out', use: 'Leave for the world map', glow: 1 },
   torch: { name: 'Torch', b: 1, glow: 1 }, crystal: { name: 'Crystal', b: 1, glow: 1 }, orb: { name: 'Star', b: 1, glow: 1 }, mushroom: { name: 'Mushrooms', glow: 1 },
   coffin: { name: 'Coffin', b: 1 }, pillar: { name: 'Pillar', b: 1 }, column: { name: 'Broken column', b: 1 }, statue: { name: 'Statue', b: 1 }, table: { name: 'Table', b: 1 }, chair: { name: 'Chair' }, bed: { name: 'Bed', b: 1 }, rack: { name: 'Weapon rack', b: 1 }, tent: { name: 'Tent', b: 1 },
   rocks: { name: 'Rocks', b: 1 }, stalagmite: { name: 'Stalagmite', b: 1 }, icicle: { name: 'Ice spike', b: 1 }, tree: { name: 'Tree', b: 1 }, pine: { name: 'Pine', b: 1 }, deadtree: { name: 'Dead tree', b: 1 }, bush: { name: 'Bush' }, log: { name: 'Log', b: 1 }, cactus: { name: 'Cactus', b: 1 },
@@ -149,16 +149,28 @@ function join(rows, x, y) {
 }
 const around = (x, y) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => at(x + dx, y + dy)));
 
-const LEVEL = [0, 1, 2, 4, 7, 10];
+// How much one character can take on, by XP put to use. It grows with every
+// few XP rather than only at a new rank, so the next dungeon is always a match.
+const MIGHT = [[0, 0.8], [6, 1.1], [15, 2], [40, 4], [80, 7], [130, 10], [260, 16]];
+export function might(xp) {
+  const i = Math.max(1, MIGHT.findIndex(([x]) => x > xp)), [[x0, y0], [x1, y1]] = xp >= 260 ? MIGHT.slice(-2) : MIGHT.slice(i - 1, i + 1);
+  return y0 + ((Math.min(xp, 400) - x0) / (x1 - x0)) * (y1 - y0);
+}
 export function power(w) {
-  const levels = w.units.filter((u) => u.kind === 'hero').map((u) => u.level || 1);
-  const n = levels.length;
-  return { power: n ? levels.reduce((s, l) => s + LEVEL[l], 0) : 4, tier: n ? Math.min(5, Math.round(levels.reduce((s, l) => s + l, 0) / n)) : 1 };
+  // XP that is not spent yet counts for half: it is strength they could have.
+  const worth = w.units.filter((u) => u.kind === 'hero' && w.sheets[u.charId]).map((u) => { const ch = w.sheets[u.charId]; return R.derive(ch).spent + ch.xp / 2; });
+  const n = worth.length;
+  if (!n) return { power: 4, tier: 1, most: 4 };
+  const mean = worth.reduce((s, x) => s + x, 0) / n;
+  return { power: worth.reduce((s, x) => s + might(x), 0), tier: [15, 40, 80, 130].filter((x) => mean >= x).length + 1, most: might(Math.max(...worth)) * 2 + n / 2 };
 }
 const TARGET = { easy: 0.5, fair: 1, hard: 1.7, boss: 1.5 };
+// In a game the app runs, a dungeon starts gently and gets harder on the way to
+// its boss, and each one the party has cleared makes the next a little harder.
+export const pace = (w) => (w.auto.rooms ? (0.5 + 0.35 * Math.min(1, w.rooms.length / Math.max(2, w.goal))) * (1 + 0.05 * Math.min(6, w.won)) : 1);
 
 // Works out one possible room behind a door without adding it to the world.
-export function plan(w, door, { place = w.place, size = 'medium', shape = '', inside = 'surprise', not = [] } = {}) {
+export function plan(w, door, { place = w.place, size = 'medium', shape = '', inside = 'surprise', not = [], ways = null } = {}) {
   const p = PLACES[place] || PLACES.crypt;
   const [dx, dy] = door ? DIRS[door.dir] : [0, 0];
   const g = grid(w);
@@ -205,7 +217,7 @@ export function plan(w, door, { place = w.place, size = 'medium', shape = '', in
     if (!fits) continue;
     // New ways out, on any side that still has space behind it.
     const exits = [];
-    const wanted = inside === 'boss' ? 0 : form === 'hall' ? between(1, 2) : w.rooms.length < 2 ? between(2, 3) : between(1, 3);
+    const wanted = inside === 'boss' ? 0 : ways !== null ? ways : form === 'hall' ? between(1, 2) : w.rooms.length < 2 ? between(2, 3) : between(1, 3);
     const spots = shuffle([...mine.keys()].flatMap((k) => {
       const [x, y] = k.split(',').map(Number);
       return Object.entries(DIRS).filter(([dir]) => !door || dir !== BACK[door.dir]).map(([dir, [ax, ay]]) => ({ x: x + ax, y: y + ay, dir, ix: x - ox, iy: y - oy }));
@@ -245,7 +257,7 @@ function puddle(rows, exits, entry) {
 function fill(w, plan, door) {
   const { room } = plan;
   const p = PLACES[room.place];
-  const { power: strength, tier } = power(w);
+  const { power: strength, tier, most } = power(w);
   const cells = [];
   room.rows.forEach((row, y) => [...row].forEach((t, x) => { if (t === FLOOR) cells.push({ x: room.x + x, y: room.y + y }); }));
   const floor = new Set(cells.map((c) => at(c.x, c.y)));
@@ -277,7 +289,7 @@ function fill(w, plan, door) {
   };
   const near = (c) => -far(c, mid), back = (c) => (door ? far(c, door) : near(c));
   const area = cells.length;
-  if (room.inside === 'boss') { put(pick(['stairs', 'stairs', 'trapdoor']), back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true) }); }
+  if (room.inside === 'boss') { put(w.auto.rooms ? 'exit' : pick(['stairs', 'stairs', 'trapdoor']), back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true) }); }
   if (room.inside === 'treasure') { put('chest', back, { loot: loot(tier, D.die(4) === 1) }); if (D.die(3) === 1) put('coins'); }
   if (room.inside === 'rest') { put('fire', near); if (D.die(2) === 1) put('fountain'); }
   if (room.inside === 'puzzle') { put(pick(['altar', 'fountain', 'shelf']), near); put(pick(['shelf', 'chest', 'lever', 'statue']), back, { loot: loot(tier) }); }
@@ -296,7 +308,7 @@ function fill(w, plan, door) {
     put(k, ['torch', 'shelf', 'bed', 'rack', 'web', 'barrel', 'crate', 'tree', 'pine'].includes(k) ? (c) => (edge(c) ? 1 : 0) : k === 'rug' || k === 'table' || k === 'mast' ? near : () => 0);
   }
   if (TARGET[room.inside]) {
-    const found = encounter(strength * TARGET[room.inside], p.kinds);
+    const found = encounter(strength * TARGET[room.inside] * pace(w), p.kinds, undefined, w.auto.rooms ? most : Infinity);
     let boss = room.inside === 'boss';
     for (const [ref, n] of found) for (let i = 0; i < n && plan.foes.length < 12; i++) {
       const c = spot(back)[between(0, 3)] || spot(back)[0];
@@ -329,7 +341,7 @@ export function ideas(w, door, opts = {}) {
 }
 
 export function newWorld({ name = 'The descent', place = 'crypt', style = 'painted' } = {}) {
-  const w = { v: 1, id: newId(), name, place, style, floor: 1, level: newId(), floors: [], rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, atlas: null, vote: null, hands: null, agreed: null, away: [], auto: { rooms: false, foes: true, votes: true }, grid: true, dark: true, code: '', started: Date.now() };
+  const w = { v: 1, id: newId(), name, place, style, floor: 1, goal: between(5, 7), done: false, won: 0, level: newId(), floors: [], rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, atlas: null, vote: null, hands: null, agreed: null, away: [], auto: { rooms: false, foes: true, votes: true }, grid: true, dark: true, code: '', started: Date.now() };
   first(w);
   return w;
 }
@@ -353,7 +365,7 @@ function leave(w, way, kind, place = w.place) {
   const here = { level, place: w.place, floor, rooms, doors, props, units: w.units.filter((u) => u.kind !== 'hero') };
   w.floors = [...w.floors.filter((f) => f !== next), here].slice(-KEEP);
   Object.assign(w, next || { level: newId(), place, floor: floor + down, rooms: [], doors: [], props: [], units: [] }, { mode: 'explore', round: 0, turn: null, order: [], ask: null, vote: null, agreed: null });
-  if (!next) first(w);
+  if (!next) { w.goal = Math.max(2, w.goal - rooms.length); first(w); }
   let end = next && w.props.find((p) => p.id === way.to.prop);
   if (!end) { end = { id: newId(), k: back, ...wayIn(w), used: false }; w.props.push(end); }
   end.to = from;
@@ -446,7 +458,7 @@ export function moveParty(from, to) {
   if (from === to) return;
   if (from.mode === 'fight') calm(from);
   to.n = Math.max(to.n, from.n) + 1;
-  Object.assign(to, { code: from.code || to.code, scene: null, vote: null, agreed: null, hands: null, atlas: from.atlas || to.atlas });
+  Object.assign(to, { won: from.won, code: from.code || to.code, scene: null, vote: null, agreed: null, hands: null, atlas: from.atlas || to.atlas });
   for (const old of from.units.filter((u) => u.kind === 'hero')) {
     const u = addHero(to, from.sheets[old.charId], old.owner);
     if (u) { u.hue = old.hue; u.look = old.look; }
@@ -535,7 +547,7 @@ function begin(w, id) {
 export function nextTurn(w) {
   if (w.mode !== 'fight') return;
   const heroes = w.units.filter((u) => u.kind === 'hero');
-  if (heroes.length && heroes.every((u) => u.hp === 0 && (u.dead || w.sheets[u.charId]?.death.pass >= 3))) { calm(w); say(w, '', 'Everybody is down. The fight is lost, but the story can go on.', { tone: 'bad' }); return; }
+  if (heroes.length && heroes.every((u) => u.hp === 0 && (u.dead || w.sheets[u.charId]?.death.pass >= 3))) { calm(w); if (w.auto.rooms) wakeUp(w); else say(w, '', 'Everybody is down. The fight is lost, but the story can go on.', { tone: 'bad' }); return; }
   let i = w.order.indexOf(w.turn);
   for (let n = 0; n < w.order.length; n++) {
     i += 1;
@@ -543,6 +555,22 @@ export function nextTurn(w) {
     const u = w.units.find((x) => x.id === w.order[i]);
     if (u && alive(u) && !u.dead) { begin(w, u.id); return; }
   }
+}
+// With no dungeon master to save them, a beaten party wakes up where it came in.
+// Whoever beat them is behind a closed door again, and as strong as before.
+function wakeUp(w) {
+  const start = w.rooms[0], foes = w.units.filter((u) => u.kind === 'foe');
+  for (const u of foes) {
+    const room = roomOf(w, u);
+    if (!room || room === start) { w.units = w.units.filter((x) => x !== u); continue; }
+    room.seen = false;
+    for (const d of w.doors) if (d.from === room.id || d.to === room.id) d.state = 'shut';
+    Object.assign(u, { hp: u.max, conditions: [], ends: {} });
+  }
+  const party = w.units.filter((u) => u.kind === 'hero');
+  for (const u of party) u.x = null;
+  for (const u of party) { Object.assign(u, freeNear(w, middle(start), 99) || middle(start)); R.rest(w.sheets[u.charId], true); Object.assign(w.sheets[u.charId], { resting: false, conditions: [] }); touchSheet(w, u); }
+  say(w, '', `The fight is lost. You wake up in ${start.name}, rested. Whoever beat you is still in there.`, { tone: 'bad' });
 }
 // XP for everyone in the room where an enemy fell. A doorway counts for both rooms,
 // and whoever's turn it is counts from anywhere, so a long shot is never for nothing.
@@ -564,6 +592,16 @@ function settle(w) {
   if (w.mode !== 'fight' || present(w).length) return;
   calm(w);
   say(w, '', 'The fight is won.', { tone: 'good', fx: { k: 'win' } });
+  if (w.auto.rooms) for (const u of w.units) if (u.kind === 'hero' && u.hp === 0 && !u.dead) mend(w, u, 1);
+  finish(w);
+}
+// A dungeon the app runs is over once its boss is beaten.
+export const cleared = (w) => w.rooms.some((r) => r.inside === 'boss' && r.seen) && !w.units.some((u) => u.kind === 'foe' && u.boss && alive(u));
+function finish(w) {
+  if (!w.auto.rooms || w.done || w.mode === 'fight' || !cleared(w) || !w.units.some((u) => u.kind === 'hero')) return;
+  w.done = true;
+  w.won += 1;
+  say(w, '', `${w.name} is cleared! Take what is left, then use the way out to find more on the world map.`, { tone: 'scene', fx: { k: 'win' } });
 }
 function calm(w) {
   Object.assign(w, { mode: 'explore', round: 0, turn: null, order: [] });
@@ -718,7 +756,7 @@ export function reveal(w, room) {
   if (!room || room.seen) return;
   room.seen = true;
   say(w, '', `${room.name}. ${room.text}`, { tone: 'scene', fx: { k: 'room', id: room.id } });
-  if (present(w).length) startFight(w);
+  if (present(w).length) startFight(w); else finish(w);
 }
 function openDoor(w, u, d) {
   if (d.state === 'open') return '';
@@ -731,9 +769,10 @@ function openDoor(w, u, d) {
   }
   if (!d.to) {
     if (w.auto.rooms) {
-      const p = plan(w, d, { place: w.place, size: pick(['small', 'medium', 'medium', 'large']), inside: w.rooms.length > 6 + D.die(4) && !w.rooms.some((r) => r.inside === 'boss') ? 'boss' : 'surprise' });
-      if (!p) return blocked(w, d);
+      const p = nextRoom(w, d);
+      if (!p) { const wrong = blocked(w, d); wayOn(w, u); return wrong; }
       build(w, d, p);
+      wayOn(w, p.room);
     } else {
       w.ask = { door: d.id, by: u.name };
       say(w, u.name, 'opens a door and looks into the dark.', { tone: 'ask' });
@@ -745,6 +784,29 @@ function openDoor(w, u, d) {
   say(w, u.name, 'opens the door.', { tone: 'move', fx: { k: 'door', x: d.x, y: d.y } });
   for (const id of [d.to, d.from]) reveal(w, w.rooms.find((r) => r.id === id));
   return '';
+}
+// What the app puts behind a door. The boss waits behind the last one that is
+// needed, and there is always a way to get to it.
+const SOFT = ['trap', 'treasure', 'treasure', 'puzzle', 'rest', 'empty'];
+function nextRoom(w, d) {
+  const n = w.rooms.length, boss = w.rooms.some((r) => r.inside === 'boss');
+  const others = w.doors.some((x) => !x.to && x !== d);
+  const size = pick(['small', 'medium', 'medium', 'large']);
+  if (!boss && n >= w.goal) { const p = plan(w, d, { size: 'large', inside: 'boss' }); if (p) return p; }
+  // Side rooms after the boss is placed lead nowhere new, so the dungeon ends.
+  if (boss) return plan(w, d, { size, inside: pick(['easy', 'fair', ...SOFT]), ways: 0 });
+  // A first fight early on, never two quiet rooms in a row, and a rest before the end.
+  const last = w.rooms.at(-1)?.inside, fights = ['easy', 'fair', 'fair', 'hard'];
+  const inside = n === 1 ? 'easy' : n === w.goal - 1 && !w.rooms.some((r) => r.inside === 'rest') ? 'rest' : SOFT.includes(last) ? pick(fights) : D.die(5) < 4 ? pick(SOFT) : pick(fights);
+  let p = null;
+  for (let i = 0; i < 6; i++) { p = plan(w, d, { size: i > 2 ? 'small' : size, inside }) || p; if (p && (others || p.exits.length)) return p; }
+  return (n >= 3 && plan(w, d, { inside: 'boss' })) || p;
+}
+// If every door is used up and the boss is still missing, there is a way further down.
+function wayOn(w, near) {
+  if (w.done || w.doors.some((d) => !d.to) || w.rooms.some((r) => r.inside === 'boss') || w.props.some((p) => ['stairs', 'trapdoor'].includes(p.k))) return;
+  const c = freeNear(w, near.rows ? middle(near) : near, 99);
+  if (c) w.props.push({ id: newId(), k: 'trapdoor', ...c, used: false });
 }
 export function blocked(w, d) {
   w.doors = w.doors.filter((x) => x !== d);
@@ -787,6 +849,11 @@ function useProp(w, u, p) {
     const locks = w.doors.filter((d) => d.state === 'locked' && w.rooms.some((r) => r.seen && (r.id === d.from || r.id === d.to)));
     for (const d of locks) d.state = 'shut';
     say(w, u.name, `pulls the lever. ${locks.length ? 'Somewhere, a lock clicks open.' : 'Something heavy moves, far away.'}`, { tone: 'good' });
+  } else if (p.k === 'exit') {
+    p.used = false;
+    if (w.mode === 'fight') return 'Not while there is a fight.';
+    w.out = true;
+    return '';
   } else if (WAYS[p.k]) {
     p.used = false;
     if (w.mode === 'fight') return 'Not while there is a fight.';
@@ -990,6 +1057,7 @@ export function foeStep(w) {
 
 // ---------- The dungeon master's own tools ----------
 
+export const POTION = 25;
 export const master = {
   hurt(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) hurt(w, u, num(n, 1, 9999, 1)); },
   mend(w, id, n) { const u = w.units.find((x) => x.id === id); if (u) mend(w, u, num(n, 1, 9999, 1)); },
@@ -1020,6 +1088,16 @@ export const master = {
     if (by) say(w, '', `${id ? some[0].name : 'Everyone'} ${by > 0 ? 'gets' : 'loses'} ${Math.abs(by)} XP.`, { tone: by > 0 ? 'good' : '' });
   },
   rest(w) { for (const u of w.units) { const ch = w.sheets[u.charId]; if (ch) { R.rest(ch, true); ch.resting = false; touchSheet(w, u); } } say(w, '', 'The party sleeps. Health and magic are full again.', { tone: 'good' }); },
+  // Bought in a town, in a game the app runs.
+  potion(w, id) {
+    const ch = w.sheets[w.units.find((x) => x.id === id)?.charId];
+    if (!ch) return '';
+    if (!R.pay(ch, POTION)) return 'That costs more than they have.';
+    ch.items.push(cleanItem({ id: newId(), name: 'Healing potion (2d4+2)', kind: 'other' }));
+    touchSheet(w, w.units.find((x) => x.id === id));
+    say(w, ch.name, 'buys a healing potion.', { tone: 'good' });
+    return '';
+  },
   stop(w) { calm(w); say(w, '', 'The fight stops.', { tone: 'fight' }); },
   openDoor(w, d) { d.state = 'open'; for (const id of [d.from, d.to]) reveal(w, w.rooms.find((r) => r.id === id)); },
 };
@@ -1032,7 +1110,7 @@ export function forPlayers(w) {
   const inside = (o) => shown(w, o);
   const lite = Object.fromEntries(Object.entries(w.sheets).map(([k, ch]) => [k, { ...ch, notes: '', looks: '' }]));
   return {
-    ...w, floors: [], guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
+    ...w, floors: [], goal: 0, guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
     rooms: w.rooms.filter((r) => r.seen).map((r) => ({ ...r, inside: '', trap: r.trap && (r.trap.found || r.trap.done) ? { ...r.trap, text: '' } : null })),
     doors: w.doors.filter((d) => seen.has(d.from) || seen.has(d.to)).map((d) => ({ ...d, from: seen.has(d.from) ? d.from : null, to: seen.has(d.to) ? d.to : null })),
     props: w.props.filter(inside).map(({ loot: _, to: __, ...p }) => p),
@@ -1052,7 +1130,7 @@ export function cleanWorld(raw) {
   for (const ch of Object.values(raw.sheets || {}).slice(0, 12)) { const c = clean(ch); sheets[c.id] = c; }
   const fxOf = (f) => (f && typeof f === 'object' ? { k: str(f.k, 12), ...spotOf(f), n: num(f.n, 0, 99999), r: num(f.r, 0, 12), hue: num(f.hue, 0, 360, 45), id: f.id ? safeId(f.id) : '', from: Array.isArray(f.from) ? f.from.slice(0, 2).map((n) => num(n, -LIMIT, LIMIT)) : null, path: some(f.path, 200).map((p) => [num(p?.[0], -LIMIT, LIMIT), num(p?.[1], -LIMIT, LIMIT)]) } : null);
   const w = {
-    v: 1, id: safeId(raw.id), name: str(raw.name, 60) || 'The descent', place, style: Object.hasOwn(STYLES, raw.style) ? raw.style : 'painted', floor: num(raw.floor, -99, 999, 1), level: raw.level ? safeId(raw.level) : 'first',
+    v: 1, id: safeId(raw.id), name: str(raw.name, 60) || 'The descent', place, style: Object.hasOwn(STYLES, raw.style) ? raw.style : 'painted', floor: num(raw.floor, -99, 999, 1), goal: num(raw.goal, 0, 40, 6), done: !!raw.done, won: num(raw.won, 0, 9999), level: raw.level ? safeId(raw.level) : 'first',
     floors: some(raw.floors, KEEP).map((f) => { const c = f && !f.floors ? cleanWorld(f) : null; return c && { level: c.level, place: c.place, floor: c.floor, rooms: c.rooms, doors: c.doors, props: c.props, units: c.units }; }).filter(Boolean),
     rooms: some(raw.rooms, 200).map((r) => {
       const rows = some(r?.rows, 40).map((s) => str(s, 40).replace(/[^.#~:]/g, WALL));

@@ -48,9 +48,11 @@ export function erase(map, indexes) {
 }
 
 // Enemies worth about "points" in all, as [id, how many] pairs.
-export function encounter(points, kinds, pool = [...ENEMIES.values()]) {
-  const fits = pool.filter((e) => (!kinds || kinds.includes(e.kind)) && WEIGHT[e.danger] <= Math.max(1, points));
-  if (!fits.length) return encounter(points, null, pool);
+// "most" is the strongest single enemy allowed, so a big number means more enemies
+// and not one that nobody can hurt.
+export function encounter(points, kinds, pool = [...ENEMIES.values()], most = Infinity) {
+  const fits = pool.filter((e) => (!kinds || kinds.includes(e.kind)) && WEIGHT[e.danger] <= Math.max(1, Math.min(points, most)));
+  if (!fits.length) return encounter(points, null, pool, most);
   // Prefer a handful of enemies to a crowd of tiny ones.
   const good = fits.filter((e) => WEIGHT[e.danger] * 6 >= points);
   const main = pick(good.length ? good : fits.filter((e) => e.danger === Math.max(...fits.map((f) => f.danger))));
