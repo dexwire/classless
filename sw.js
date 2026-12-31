@@ -1,9 +1,9 @@
 // Offline support. Always tries the network first so updates show up at once,
 // and falls back to the last copy when there is no connection.
-const CACHE = 'classless-v8';
+const CACHE = 'classless-v9';
 const FILES = [
   './', 'css/app.css', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'js/app.js', 'js/traits.js', 'js/rules.js', 'js/dice.js', 'js/dieshape.js', 'js/dm.js', 'js/campaign.js', 'js/bestiary.js', 'js/dungeon.js', 'js/ideas.js', 'js/dmicons.js', 'js/sigil.js', 'js/icons.js', 'js/tree.js', 'js/store.js', 'js/cloud.js', 'js/config.js', 'vendor/cloud.js',
+  'js/app.js', 'js/traits.js', 'js/rules.js', 'js/dice.js', 'js/dieshape.js', 'js/dm.js', 'js/campaign.js', 'js/bestiary.js', 'js/dungeon.js', 'js/ideas.js', 'js/stories.js', 'js/dmicons.js', 'js/sigil.js', 'js/icons.js', 'js/tree.js', 'js/store.js', 'js/cloud.js', 'js/config.js', 'vendor/cloud.js',
   'fonts/grenze-gotisch-latin-wght-normal.woff2', 'fonts/alegreya-sans-latin-400-normal.woff2', 'fonts/alegreya-sans-latin-700-normal.woff2', 'fonts/alegreya-sans-latin-800-normal.woff2',
 ];
 

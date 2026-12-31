@@ -6,6 +6,8 @@ import { CONDITIONS, derive, damage, heal } from './rules.js';
 import { SIZE, ROCK, FLOOR, WATER, MARKS, THEMES } from './dungeon.js';
 import { die } from './dice.js';
 
+export const blankScene = () => cleanScene({ name: 'A new scene' });
+
 export const LEVELS = ['Just starting', 'Some practice', 'Seasoned', 'Expert', 'Legendary'];
 const POWER = [0, 1, 2, 4, 7, 10];
 const list = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -27,6 +29,16 @@ function cleanMap(m) {
   };
 }
 
+function cleanScene(x) {
+  return { name: str(x?.name, 80) || 'Scene', read: str(x?.read, 3000), secret: str(x?.secret, 3000), fight: /^(easy|fair|hard)( [\w-]{1,60}){1,6}$/.test(x?.fight) ? x.fight : '',
+    theme: Object.hasOwn(THEMES, x?.theme) ? x.theme : '', map: x?.map ? safeId(x.map) : null, chosen: [0, 1, 2].includes(x?.chosen) ? x.chosen : null,
+    choices: list(x?.choices, 3).filter(Array.isArray).map(([a, b]) => [str(a, 200), str(b, 1000)]).filter(([a, b]) => a || b) };
+}
+function cleanStory(s) {
+  const scenes = list(s?.scenes, 40).map(cleanScene);
+  return scenes.length ? { from: str(s.from, 60), title: str(s.title, 80) || 'My story', hue: num(s.hue, 0, 360, 45), next: str(s.next, 400), at: num(s.at, 0, scenes.length - 1), scenes } : null;
+}
+
 export function cleanTable(t) {
   const own = list(t?.own, 100).map(cleanOwn);
   const known = new Set([...ENEMIES.keys(), ...own.map((o) => o.id)]);
@@ -42,6 +54,9 @@ export function cleanTable(t) {
       const max = num(f.max, 1, 99999, 1);
       return { id: safeId(f.id), ref: f.ref, name: str(f.name, 60) || 'Enemy', boss: !!f.boss, max, hp: num(f.hp, 0, max, max), init: init(f.init), conditions: conditions(f.conditions) };
     }),
+    story: cleanStory(t?.story), told: list(t?.told, 200).filter((x) => typeof x === 'string').map((x) => x.slice(0, 60)),
+    people: list(t?.people, 300).map((p) => ({ id: safeId(p?.id), name: str(p?.name, 60) || 'Somebody', text: str(p?.text, 1000) })),
+    threads: list(t?.threads, 200).map((x) => ({ id: safeId(x?.id), text: str(x?.text, 400) || 'Something', done: !!x?.done })),
     round: num(t?.round, 0, 999), turn: t?.turn ? safeId(t.turn) : null,
   };
 }
@@ -201,3 +216,39 @@ export function difficulty(points = getTable().foes.reduce((sum, f) => sum + WEI
 }
 export const pointsOf = (foes) => foes.reduce((sum, [id, n]) => sum + (enemy(id) ? WEIGHT[enemy(id).danger] * n : 0), 0);
 export const TARGETS = { easy: 0.45, fair: 1, hard: 1.8 };
+
+// ---------- Stories ----------
+
+// Copies a story to the table, so changing it never changes the original.
+export function tell(source, mood) {
+  const t = getTable();
+  t.story = cleanStory({ ...source, from: source.id, hue: mood.hue, at: 0 });
+  for (const p of source.people) if (!t.people.some((x) => x.name === p.name)) t.people.push({ id: newId(), ...p });
+}
+export function finishStory(over = true) {
+  const t = getTable();
+  const s = t.story;
+  const end = s.scenes.at(-1);
+  const how = end.chosen !== null && end.choices[end.chosen] ? ` ${end.choices[end.chosen].join('. ')}` : '';
+  t.notes = `${t.notes.trimEnd()}${t.notes.trim() ? '\n\n' : ''}${s.title}.${over ? how : ''}`.slice(0, 50000);
+  if (over && s.next) t.threads.unshift({ id: newId(), text: s.next, done: false });
+  if (over && s.from) t.told.push(s.from);
+  t.story = null;
+}
+
+// Turns "hard ghost shadow" into enemies that suit the players at the table.
+export function sized(text) {
+  const [how, ...names] = text.split(' ');
+  const target = power().power * TARGETS[how];
+  const cost = (id) => WEIGHT[enemy(id).danger];
+  const foes = names.filter(enemy).sort((a, b) => cost(a) - cost(b)).map((id) => [id, 1, false]);
+  const total = () => foes.reduce((sum, [id, n, boss]) => sum + cost(id) * n * (boss ? 2 : 1), 0);
+  while (foes.length > 1 && total() > target * 1.4) foes.pop();
+  for (let i = 0; foes.some(([id, n]) => n < 6 && total() + cost(id) <= target * 1.15); i++) {
+    const f = foes[i % foes.length];
+    if (f[1] < 6 && total() + cost(f[0]) <= target * 1.15) f[1] += 1;
+  }
+  // Six of everything and still too easy: the strongest one leads.
+  if (foes.length && total() < target * 0.6) foes.push([foes.at(-1)[0], 1, true]);
+  return foes;
+}
