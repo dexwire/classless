@@ -64,6 +64,36 @@ Catch and Toss | Catch a charging enemy and use its speed to throw it 30 ft. | 2
 Leg Sweep | Knock every creature beside you prone. | 2/rest, save:Dex
 Crushing Weight | Land on a prone creature with everything you have. | 2/rest, dmg:3d8 bludgeoning
 Titan's Embrace | Grapple anything of any size, and it cannot use magic to slip away. | 1/day, dmg:5d8 bludgeoning
+# Climbing | Up the wall, over the cliff, onto its back | Athletics | Monster Climber | Mountaineer | Swimming
+Sure Grip | Climb any surface with a crack or a ledge without rolling. |
+Strong Swimmer | Swim as fast as you walk, even in armor and rough water. |
+Up Its Leg | Climb onto a creature larger than you. It has disadvantage to shake you off. | save:Dex
+Neck and Neck | While you ride a monster it did not agree to, hit the soft spot behind its head. | 2/rest, atk:melee, dmg:4d6 piercing
+Cliff Hanger | Catch yourself, or someone falling beside you, with one hand. |
+Rope Leader | Everyone tied to your rope climbs as well as you do. |
+Lungs of Iron | Hold your breath and fight underwater for ten minutes. |
+Grab the Horns | Steer a creature you have climbed. It moves where you point it this turn. | 2/rest, save:Str
+Bring Down the Beast | Hang your whole weight off a big creature until it topples. | 1/rest, save:Str, dmg:3d10 bludgeoning
+Rockfall | Kick loose stones down on everyone below you. | 2/rest, save:Dex, dmg:3d6 bludgeoning
+Thin Air | Heights, wind and cold never tire you or make you dizzy. | +hp4
+Rescue Dive | Dive in and drag somebody out of any water in one turn. | 2/rest
+Undertow | Pull a swimmer down with you and hold them there. | 2/rest, save:Con, dmg:3d6 bludgeoning
+Top of the World | Once a day, climb anything at a run, even a waterfall, a smooth tower or a dragon in flight. | 1/day, expert:Athletics, +speed10
+# Giant Blood | Get big, then get bigger | Endurance | Giant Form | Long Arms | Big Presence
+Big Boned | You count as one size larger for lifting, pushing and wearing. | +hp3
+Loom | Stand over someone. They think twice, and attack anyone else at a disadvantage. | save:Wis
+Grow | Double your height for 1 minute and gain 10 temporary HP. | 1/rest, temp:10
+Towering | Grow as tall as a house for 1 minute and gain 30 temporary HP. | 1/day, temp:30
+Giant's Reach | Your melee attacks reach 5 ft farther. |
+Pluck | Snatch a small creature or a held object from 10 ft away. | 2/rest, save:Dex
+Heavy Steps | When you walk, the ground shakes. Enemies beside you cannot run away. | save:Str
+Stomp Flat | While grown, step on somebody. | 2/rest, save:Dex, dmg:4d8 bludgeoning
+Hard to Hurt | Your skin thickens with your size. | +ac1
+Backhand | Swat everyone in front of you off their feet. | 2/rest, save:Str, dmg:3d8 bludgeoning
+Shoulder Ride | Two allies can ride on you and fight as if they stood on solid ground. |
+Voice Like Thunder | Be heard a mile away, and shake the windows while you do it. | 3/rest, save:Con, dmg:2d6 thunder
+Old Giant Tongue | Speak with giants, trolls and ogres, who treat you like a cousin. |
+Walk Among Giants | Once a day, become a true giant for a whole fight and gain 60 temporary HP. | 1/day, temp:60, dmg:4d12 bludgeoning
 
 @ Dexterity | dex | 158 | Speed, balance, reflexes and quiet hands
 # Reaction | Act before the blow lands | Acrobatics | Untouchable | Riposte | Deflection
@@ -141,6 +171,36 @@ Pass the Reins | Pull an ally up behind you without slowing down. |
 Shared Shield | Once a round, take a hit meant for your mount, or let it dodge. | +ac1
 Any Beast | Ride anything willing, from a boar to a griffon. |
 Unbroken Charge | You and your mount cross 100 ft, hitting everyone in your path. | 1/day, save:Dex, dmg:8d6 bludgeoning
+# Rope Work | Whips, chains, hooks and good knots | Sleight of Hand | Whip | Grappling Hook | Knots
+Handy Rope | Throw, tie and untie a rope from 30 ft away. |
+Good Knot | Nobody escapes your knots without cutting them. | adv:Sleight of Hand
+Lash | Crack a whip or chain at something up to 15 ft away. | atk:melee, dmg:1d8 slashing
+Yank | Whip a weapon out of a hand, or feet out from under a body. | 3/rest, save:Str
+Hook and Line | Fire a hook 60 ft and pull yourself to where it lands. | 3/rest
+Swing Through | Swing over the fight and kick somebody on the way. | 2/rest, atk:unarmed, dmg:3d6 bludgeoning
+Hogtie | Tie up a creature that is prone or held in a single turn. | 2/rest, save:Dex
+Whirling Chain | Spin a chain so fast that nobody can step near you. | 2/rest, save:Dex, dmg:3d6 slashing
+Around the Neck | Lash a creature and drag it 15 ft toward you. | 2/rest, save:Str, dmg:2d8 slashing
+Get Over Here | Hook a creature up to 60 ft away and haul it to your feet. | 2/rest, save:Str, dmg:2d6 piercing
+Safety Line | When an ally falls or is dragged off, pull them back at once. | 3/rest
+Tripwire | String a line across a path. The first creatures through fall prone. | 3/rest, save:Dex
+Hammock | Make a safe bed or bridge out of rope anywhere, even over a pit. |
+Dancing Rope | Once a day, your ropes move by themselves for 1 minute and hold everyone you choose. | 1/day, save:Dex, dmg:6d6 bludgeoning
+# Thieving | If it is not nailed down | Sleight of Hand | Heist | Escape Artist | Pickpocketing
+Light Touch | Take something small from a pocket or a table without being noticed. |
+Palm It | Hide a small object on yourself so well that a search misses it. |
+Case the Place | Look over a building and learn its guards, locks and way in. | 2/rest
+Crack the Safe | Open any ordinary lock, vault or strongbox with ten quiet minutes. | 1/rest
+Out of the Ropes | Slip any rope, cuff or grip as a bonus action. |
+Squeeze Through | Fit through any gap your head fits through. |
+Put It Back | Plant an object on somebody, who will swear it was always theirs. | 3/rest
+Second Story | Go in by the roof or an upstairs window without a sound. | adv:Stealth
+Perfect Copy | Swap a treasure for a fake that fools everyone for a day. | 1/day
+Gone Already | When you are caught, you may be standing by the exit instead. | 1/rest
+Chase Me | Lose anyone following you through a street, crowd or forest. | 2/rest, +speed5
+Cut the Purse Strings | In a fight, take one thing off an enemy's belt. | 2/rest, save:Dex
+Bump and Grab | Knock into somebody and take the thing they hold. | 2/rest, save:Dex
+Steal Anything | Once a day, steal something nobody can steal: a name, a shadow, a crown being worn. | 1/day, expert:Sleight of Hand
 
 @ Constitution | con | 52 | Toughness, armor and staying alive
 # Mitigation | Take the hit and shrug | Endurance | Stonewall | Bodyguard | Thick Skin
@@ -218,6 +278,36 @@ Give My Strength | Take 10 damage to heal an ally for much more. | 2/rest, hurt:
 Still Standing | Below half health, your attacks have advantage. |
 Pain Is a Teacher | After a damage type hurts you, take half damage from it until you rest. | 1/rest
 Beyond Pain | For 1 minute you feel nothing. Take the damage only when it ends. | 1/day
+# Blood | The strongest magic is already in you | Medicine | Blood Weapons | Blood Bond | Blood Sense
+Red Hand | Turn a cut on your palm into a weapon. Take 2 damage each time. | hurt:2, atk:unarmed, dmg:2d6 blood
+Taste of Truth | A drop of blood tells you whose it is, how old it is and how they felt. |
+Crimson Blade | Shape your blood into a blade for 1 minute that adds this to every hit. | 2/rest, hurt:5, dmg:1d8 blood
+Red Rain | Fling blood as needles over everyone in a 20 ft cone. | 1/rest, hurt:8, save:Dex, dmg:6d6 blood
+Blood Oath | Bind yourself to one ally until you rest. You always know where and how they are. | 1/rest
+Shared Veins | Move damage between you and your bound ally as either of you likes. | 3/rest
+Follow the Drop | Track any wounded creature, however far it runs. | adv:Medicine
+Scab Armor | Your wounds harden into plates when you are hurt. | 2/rest, temp:12
+Boil | Make the blood of a wounded creature burn. | 2/rest, hurt:5, save:Con, dmg:4d8 blood
+Life Line | Save your bound ally from death, wherever they are. | 1/day, hurt:10, heal:5d8
+Family Blood | Everyone who shares a drop with you gets a little of your strength until you rest. | 1/day, dmg:1d4 bonus
+Pulse | Feel every heartbeat within 30 ft, even through walls. |
+Still the Heart | Slow a creature's heart until it can barely stand. | 1/rest, save:Con, dmg:3d8 blood
+Heart's Blood | Once a day, spill it all. Fall to the edge of death and take your enemy with you. | 1/day, hurt:20, save:Con, dmg:12d8 blood
+# Venom | Drink poison until it is yours | Endurance | Poison Touch | Toxic Body | Potions of Harm
+Small Doses | Taste any poison, name it and suffer nothing worse than hiccups. |
+Milk the Fang | Draw venom from yourself or an animal and coat a weapon with it. | 3/rest, dmg:1d6 poison
+Venom Strike | Scratch or bite, and leave something behind. | atk:unarmed, dmg:1d8 poison
+Numbing Sting | The poison stops a limb from working for 1 minute. | 2/rest, save:Con
+Bitter Blood | Anything that bites or swallows you regrets it. | dmg:2d6 poison
+Poison Sweat | A creature that grabs you takes this and must let go. | save:Con, dmg:2d6 poison
+Slow Poison | It does nothing for an hour, a day or a week. Then it does. | 1/rest, save:Con, dmg:5d8 poison
+Spit | Spit venom into a creature's eyes from 30 ft and blind it for 1 round. | 3/rest, save:Dex, dmg:2d6 poison
+Fever Dream | Your poison makes a creature see friends as enemies for 1 round. | 1/rest, save:Con
+Toxic Cloud | Breathe out a 15 ft cloud that chokes everyone but you. | 2/rest, save:Con, dmg:4d6 poison
+Feed on It | When something poisons you, heal instead. | 2/rest, heal:3d8
+Sleeping Draught | One sip and a creature sleeps for an hour. Nothing gentle wakes it. | 2/rest, save:Con
+Truth Serum | Whoever drinks it cannot lie for ten minutes. | 1/rest, save:Con
+Deadliest Thing Alive | Once a day, a single touch carries enough poison to fell a giant. | 1/day, save:Con, dmg:12d6 poison
 
 @ Intelligence | int | 225 | Knowledge, planning and solving puzzles
 # Arcana | Understand how magic works | Arcana | Unweave | Scroll Study | Identify
@@ -295,6 +385,36 @@ False Trail | Send anyone who is chasing you in the wrong direction. | 1/rest, s
 Inside Man | You know somebody who works there. | 1/day
 Timetable | Know when guards change, doors open and people sleep. |
 Mastermind | Reveal that the last scene went wrong on purpose. Undo its worst result. | 1/day
+# Engineering | Give me a lever long enough | Investigation | Siege Engines | Builder | Quick Fixes
+Good Measure | Know at a glance how strong, heavy or steady a structure is. |
+Lever and Pulley | Move something ten times too heavy for you with rope and wood. |
+Field Catapult | Build a small catapult in ten minutes and hit anything within 200 ft. | 1/rest, save:Dex, dmg:4d10 bludgeoning
+Battering Ram | Bring down a gate, or a line of soldiers, with one heavy push. | 1/rest, save:Str, dmg:5d8 bludgeoning
+Bridge Builder | Cross any gap up to 60 ft with an hour and some trees. |
+Barricade | Block a door or road so that nothing gets through for ten minutes. | 2/rest
+Hold It Together | Keep a sinking boat, falling roof or broken wheel working for one more hour. | 2/rest
+Giant Crossbow | Set up a crossbow as long as a cart. It pins whatever it hits. | 1/rest, atk:ranged, dmg:5d10 piercing
+Range Tables | Allies who shoot or throw where you point add this to the damage. | 3/rest, dmg:2d6 bonus
+Fort in a Day | Turn a camp into a small fort with walls, a gate and a watchtower. | 1/day
+Water Works | Move a stream, drain a flooded room or flood a dry one. | 1/rest
+Load Bearing | Point to the one stone, beam or bolt that holds it all up. | 2/rest
+Improvised Lift | Raise or lower your whole party 100 ft safely. |
+Wonder of the World | Once a day, finish a month of building in an hour. | 1/day, expert:Investigation
+# Spellshaping | Bend a spell while you cast it | Arcana | Bigger | Sharper | Subtle
+Loose Thread | Make any spell you cast look, sound or smell however you like. |
+Quiet Casting | Cast without speaking or moving your hands. |
+Widen | Double the size of the area your spell covers. | 2/rest
+Two for One | A spell that targets one creature also targets a second. | 1/rest
+Heighten | One target has disadvantage to resist your spell. | 2/rest
+Overcharge | Pour more power in. Your spell deals this much extra. | 2/rest, dmg:3d8 bonus
+Delay | Cast a spell now, and have it go off up to an hour later. | 1/rest
+Careful Shape | Leave any allies you choose out of your spell's area. |
+Long Reach | Double how far away you can cast. |
+Seeking Spell | When a spell misses, roll the attack again. | 2/rest
+Change the Element | Swap your spell's damage for fire, cold, lightning, acid or anything else. |
+Spell in a Stone | Store a spell in an object. Anyone holding it can set it off. | 1/day
+Thrifty | When you cast a spell, get 2 MP back. | 2/rest, gain:2
+Make It Yours | Once a day, cast any spell you have ever seen, shaped however you like. | 1/day, gain:6
 
 @ Wisdom | wis | 122 | Awareness, instinct, animals and calm
 # Perception | See what others miss | Perception | Clear Sight | Danger Sense | Finding
@@ -372,6 +492,36 @@ Mirror | Say exactly what someone needs to hear. | 2/rest, save:Wis
 Deep Roots | You have advantage on saves against magic of the mind. |
 Trance | Four hours of stillness count as a long rest. |
 Enlightened | For 1 minute you cannot fail a save. | 1/day
+# Omens | The future drops hints | Insight | Good Fortune | Ill Fortune | Signs
+Gut Feeling | Ask whether a plan will go well or badly, and get an honest shiver. | 2/rest
+Read the Bones | Throw bones or cards and learn one true thing about tomorrow. | 1/day
+Lucky Charm | Give an ally a die to add to any roll, even after they see it. | 3/rest, dmg:1d8 bonus
+Try That Again | Let an ally roll again and keep the better result. | 2/rest
+Black Cat | A creature you point at takes this off its next roll. | 3/rest, dmg:1d8 bonus
+Bad Day | Everything goes wrong for one creature until it has rolled a success. | 1/rest, save:Wis
+Seen This Before | You cannot be surprised, and you go early in every fight. | +init3
+It Was Meant to Be | Turn one roll you or an ally just made into a 15. | 1/day
+Shared Luck | When somebody rolls a natural 20, one other ally heals. | heal:2d8
+Slip on Nothing | An enemy that is about to act falls over instead. | 2/rest, save:Dex
+Fated Blow | Name how the next hit lands. It does. | 1/rest, dmg:4d10 fate
+Follow the Birds | Nature shows you the way to safety, water or somebody lost. | 2/rest
+Dream of Tomorrow | Sleep, and see one scene from the day ahead. | 1/day
+Written in the Stars | Once a day, say what a die shows before it is rolled. It shows that. | 1/day, expert:Insight
+# Ancestors | Those who came before still help | Religion | Old Warriors | Old Healers | Family Stories
+Small Offering | Leave food or a song, and feel somebody kind stand near you. | adv:Religion
+Ask Grandmother | Ask those who came before one question about the past. | 2/rest
+Borrowed Sword Arm | An old warrior guides your hand and adds this to one hit. | 3/rest, dmg:2d6 spirit
+Line of Heroes | Ghostly fighters charge through everyone in a 30 ft line. | 1/rest, save:Wis, dmg:6d6 spirit
+Warm Hand | Someone long gone lays a hand on a wound. | 3/rest, heal:2d6
+Not Your Time | They send back somebody who died within the last minute. | 1/day, heal:2d8
+Family Trade | Until you rest, be good at one skill your ancestors knew. Add this to it. | 1/rest, dmg:1d6 bonus
+Guard My Back | A spirit fends off anyone who comes at you from behind. | +ac1
+Old Grudge | Your ancestors knew its ancestors. It has disadvantage against you for 1 minute. | 1/rest, save:Cha
+Circle of Elders | Everyone within 20 ft is healed while the elders hum. | 1/day, heal:4d8
+Watch Over Them | Spirits stand guard over an ally, who gains 10 temporary HP. | 2/rest, temp:10
+Old Paths | Walk a road your people once walked, and never lose it. |
+Heirloom | Hold an old object and see its owner's strongest memory. | 1/rest
+We Are Many | Once a day, all of them come. Fight for 1 minute with an army of the past. | 1/day, save:Wis, dmg:10d8 spirit
 
 @ Charisma | cha | 350 | Presence, words, music and belief
 # Persuasion | Get to yes | Persuasion | Diplomacy | Bargaining | First Impressions
@@ -449,6 +599,36 @@ Right Hand | A trusted second runs things while you are away. |
 Stay with Me | An ally at 0 HP stands up at your voice. | 1/day, heal:1d8
 Shared Courage | Allies who can see you cannot be frightened. |
 Army of Friends | Everyone you have ever helped arrives to help you. | 1/day, dmg:8d8 volley
+# Fear | Let them imagine the rest | Intimidation | Terror | Threats | Reputation
+Hard Stare | Hold a creature's eye. It looks away and hesitates. | save:Wis
+Dark Rumors | People have heard about you. Most of it is worse than the truth. | adv:Intimidation
+Scare Off | One enemy runs from you for 1 round. | 3/rest, save:Wis
+Wave of Dread | Every enemy within 30 ft drops back and will not come closer for 1 minute. | 1/rest, save:Wis
+Last Warning | Tell someone what happens if they do that. If they do it, they take this. | 2/rest, save:Cha, dmg:4d6 psychic
+Break Their Nerve | A frightened creature gives up and drops its weapon. | 1/rest, save:Wis
+They Know My Name | Weak enemies let you pass without a fight. | 1/rest, save:Cha
+Worst Fear | A creature sees the thing it fears most, and it hurts. | 2/rest, save:Wis, dmg:4d8 psychic
+Feed on Fear | When somebody becomes frightened of you, gain 8 temporary HP. | 3/rest, temp:8
+Make Them Talk | A frightened creature answers one question truthfully. | 2/rest, save:Cha
+Look Behind You | An enemy turns around. The next attack on it has advantage. | 3/rest, save:Wis
+Calling Card | Leave a mark. Whoever finds it cannot sleep that night. | 1/day
+Protected by Me | No common thug or bandit dares touch the people you name. |
+Nightmare Made Flesh | Once a day, become what they fear for 1 minute. Few stay to fight. | 1/day, save:Wis, dmg:8d8 psychic
+# Fame | Everyone has heard of you | Performance | Crowd Favorite | High Society | Fans
+Making a Name | In any town, somebody has heard a good story about you. |
+Free Drinks | Eat, drink and sleep for nothing wherever people know you. |
+Play to the Crowd | Do something showy in a fight and gain 8 temporary HP. | 2/rest, temp:8
+Crowd Goes Wild | While people cheer for you, add this to every attack for 1 minute. | 1/rest, dmg:1d6 bonus
+Perfect Manners | Know exactly how to act before a king, a priest or a crime boss. | adv:Persuasion
+Invited Everywhere | Get into any party, palace or private club by the front door. | 1/day
+Biggest Fan | An eager local runs errands, carries bags and asks too many questions. |
+Signature Move | Name your best attack. Everyone gasps, and it hits harder. | 2/rest, dmg:3d8 bonus
+Can't Hit This Face | The first enemy to attack you feels bad about it and misses. | 1/rest, save:Cha
+Name Drop | Mention a powerful friend. Doors open and guards step aside. | 2/rest, save:Cha
+Start a Fashion | Whatever you say, wear or eat, the whole town copies within a week. | 1/day
+Word Gets Around | Spread a story across a city by morning. | 1/day
+Mob of Admirers | Your fans get in the way of whoever is chasing you. | 1/rest, save:Str
+Living Legend | Once a day, live up to a story about you, even one that never happened. | 1/day, expert:Performance
 
 @ Magic | mag | 262 | Elements, spirits and changing shape
 # Fire | Loud, bright and hard to stop | Arcana | Wildfire | Ember Craft | Burning Ground
@@ -616,6 +796,66 @@ Puppet | Control a creature's body for 1 round. | mp5, save:Wis
 Overhear Thoughts | Hear what someone is thinking right now. | mp2, save:Wis
 Mind Spike | Stab at a mind. No armor can stop it. | mp3, save:Int, dmg:5d6 psychic
 Dream Made Real | One thing you imagine becomes real for an hour. | mp6, 1/day
+# Water | Patient, heavy and hard to hold | Nature | Tides | Deep Water | Currents
+Splash | Throw a fist of water up to 60 ft. | atk:spell, dmg:1d8 water
+Shape Water | Move, part, freeze or color a pool of water as you like. |
+Wave | A wall of water knocks down everyone in a 20 ft line. | mp2, save:Str, dmg:3d6 water
+Great Flood | Fill the whole room or street and sweep it clean. | mp5, save:Str, dmg:7d6 water
+Water Breathing | Your party breathes water as easily as air until you rest. | mp2
+Drown | Fill a creature's lungs with water from the inside. | mp4, save:Con, dmg:5d8 water
+Healing Spring | Clean water rises from the ground and heals whoever drinks. | mp3, heal:4d6
+Riptide | Pull every creature in a 20 ft circle to its center. | mp3, save:Str, dmg:3d8 water
+Water Whip | A long whip of water that grabs what it hits. | mp2, atk:spell, dmg:3d8 water
+Call from the Deep | A great tentacle rises from any water and holds on. | mp4, save:Str, dmg:4d8 bludgeoning
+Pressure | A creature feels the weight of the whole ocean and cannot move. | mp3, save:Con, dmg:2d8 water
+Bubble | A thick bubble around an ally soaks up the next hits. | mp2, temp:12
+Become Water | Turn to water for 1 minute. Slip through any crack, and take half damage from weapons. | mp3
+Rise of the Ocean | Once a day, bring the sea here, whatever is in it included. | mp6, 1/day, save:Str, dmg:10d6 water
+# Sound | One note can break a wall | Performance | Shockwaves | Silence | Echoes
+Pulse of Sound | Hit a creature within 60 ft with a clap of noise. | atk:spell, dmg:1d8 thunder
+Throw Your Voice | Make any sound you know come from anywhere within 100 ft. |
+Shatter | A shriek breaks glass, stone and bones in a 10 ft circle. | mp2, save:Con, dmg:3d8 thunder
+Wall of Noise | A crashing wave of sound throws back everyone in a 30 ft cone. | mp4, save:Con, dmg:6d6 thunder
+Hush Now | Nothing in a 20 ft circle makes a sound for ten minutes. | mp2
+Steal a Voice | Take a creature's voice for 1 minute. It cannot speak or cast. | mp3, save:Con
+Echo Map | Click your tongue and know the shape of everything within 100 ft. | mp1
+Ringing Ears | A piercing note stuns a creature for 1 round. | mp3, save:Con, dmg:2d8 thunder
+Resonance | Find the note that breaks one object or armor, and sing it. | mp3, save:Con, dmg:5d8 thunder
+Swallow the Blast | When something explodes or roars, soak it up and take half damage. | mp2
+Silent Steps | Your party makes no noise at all for an hour. | mp3
+Say It Again | Repeat the last spell you cast at half strength. | mp2, dmg:3d6 thunder
+Message on the Wind | Send your words to somebody you know, any distance away. | mp1
+The Last Note | Once a day, sing the note that ends the song. | mp6, 1/day, save:Con, dmg:10d8 thunder
+# Teleporting | Why walk? | Arcana | Blinking | Portals | Moving Things
+Hop | Vanish and appear 10 ft away. | mp1
+Fetch | Make a small object within 60 ft appear in your hand. |
+Blink Strike | Appear beside a creature up to 30 ft away and hit it. | mp2, atk:spell, dmg:3d6 force
+Everywhere at Once | Flash between up to six enemies and strike each one. | mp5, atk:spell, dmg:4d8 force
+Two Doors | Open two linked doors within 100 ft of each other for 1 minute. | mp3
+Far Door | Open a door to any place you know well. It stays open for one breath. | mp6, 1/day
+Send Away | A creature vanishes and comes back at the end of its next turn. | mp3, save:Cha
+Blink Out | When something would hit you, be somewhere else for a moment. | mp2
+Leave Something Behind | Teleport 30 ft and leave a blast where you stood. | mp3, save:Dex, dmg:4d6 force
+Trapdoor | Open a door under a creature and another high above. | mp4, save:Dex, dmg:6d6 bludgeoning
+Arrows In, Arrows Out | A small door catches a shot and gives it back to whoever fired it. | mp2, save:Dex, dmg:2d10 piercing
+Whole Party | Teleport everyone holding hands with you up to 100 ft. | mp4
+Marked Coin | Always know where a marked object is, and call it back to you. |
+Here, There and Home | Once a day, take your whole party anywhere in the world. | mp6, 1/day
+# Time | A moment is longer than it looks | Arcana | Fast Forward | Slow Down | Looking Back
+Spare Second | Take a moment nobody else has to look, think or step aside. | +init2
+Rewind | Undo the last six seconds for one small object, and mend it. |
+Haste | A creature moves twice as far and acts twice for 1 round. | mp3
+Double Time | Take a whole extra turn, right now. | mp5, 1/rest
+Slow | A creature moves at half speed and cannot react for 1 minute. | mp2, save:Wis
+Freeze Frame | Stop one creature in time for 1 round. Nothing can hurt it or help it. | mp4, save:Wis
+Take It Back | Roll again on something you just did. | mp3
+Rush the Wound | A wound heals as fast as if weeks had gone by. | mp3, heal:4d8
+Rust and Dust | Age a creature or an object by a hundred years for a heartbeat. | mp4, save:Con, dmg:5d8 time
+Heavy Minutes | Everyone in a 20 ft circle moves as if through honey. | mp4, save:Wis
+Long Rest, Short Night | Sleep eight hours in one. | mp2, 1/day
+See What Was | Watch what happened in this place up to a year ago. | mp2
+Return the Blow | Send a wound back to before it happened, and to whoever caused it. | mp4, save:Con, dmg:4d10 time
+Stop the World | Once a day, stop time for everyone but you and take three turns. | mp6, 1/day
 
 @ Weapons | wpn | 190 | Blades, bows, fists and shields
 # Melee | Up close with steel | none | Great Weapons | Twin Blades | Swordplay
@@ -693,6 +933,36 @@ Shield Breaker | Your throws smash shields and cover. |
 Knife from Nowhere | You always have one more knife. |
 Pocket Sand | Blind a target within 15 ft for 1 round. | 3/rest, save:Con
 Never Misses | Throw one object that cannot miss, whatever is in the way. | 1/day, dmg:8d8 piercing
+# Polearms | Keep them at the pointy end | none | Spear Dance | Hold the Line | Staff Fighting
+Long Reach Training | You are trained with spears, staffs and other long weapons, and hit from 10 ft away. | melee:d10
+Staff Spin | Hit with the other end of your weapon as a bonus action. | atk:melee, dmg:1d4 bludgeoning
+Thrust and Step | Hit, then step back 5 ft without being struck. | atk:melee, dmg:1d10 piercing
+Skewer | Run through two creatures standing in a line. | 2/rest, atk:melee, dmg:3d10 piercing
+Brace | When something charges you, hit it first. | 3/rest, atk:melee, dmg:2d10 piercing
+No Closer | A creature you hit as it approaches stops where it is. | save:Str
+Sweep the Floor | Swing low and knock down everyone within 10 ft. | 2/rest, save:Dex, dmg:2d8 bludgeoning
+Pole Vault | Leap 20 ft over anything and come down on your target. | 2/rest, atk:melee, dmg:3d8 piercing
+Dragon's Tail | Spin your weapon in a full circle and cut everyone within reach. | 1/rest, atk:melee, dmg:4d8 slashing
+Spear Wall | Allies beside you with long weapons may strike whenever you do. | 2/rest
+Hook the Rider | Pull a creature off its mount, a ledge or a wall. | 2/rest, save:Str, dmg:2d8 slashing
+Turning Staff | Spin your staff to knock arrows and spells aside. | dmg:1d10 blocked
+Balance Point | While you hold a long weapon, you never fall and always land on your feet. | +ac1
+Forest of Spears | Once a day, strike so fast that it looks like a hundred spears. | 1/day, atk:melee, dmg:10d8 piercing
+# Improvising | A chair is a weapon if you believe | none | Heavy Furniture | Bar Fight | Close at Hand
+Anything Works | Chairs, pans, fish and lamps hit as hard as real weapons in your hands. | melee:d8
+Always Armed | You can find something to fight with anywhere, even in a cell. |
+Chair Shot | Break something wooden over a creature. | 3/rest, atk:melee, dmg:2d8 bludgeoning
+Flip the Table | Knock back everyone on the other side, then use the table as cover. | 2/rest, save:Dex, dmg:3d6 bludgeoning
+Dirty Fighting | Kick, bite, spit and pull hair. The target loses its reaction. | save:Dex, dmg:1d6 bludgeoning
+Headbutt | Not clever, but it works. Stun a creature for 1 round. | 1/rest, save:Con, dmg:2d8 bludgeoning
+Pan Defense | Block a hit with whatever is in your hand. | 3/rest, dmg:2d8 blocked
+Drop the Chandelier | Cut, kick or shoot something so that it falls on them. | 1/rest, save:Dex, dmg:5d8 bludgeoning
+Swing a Friend | Use a willing ally as a weapon. You both hit. | 1/rest, atk:melee, dmg:4d8 bludgeoning
+Everybody Fight | Start a brawl. Enemies hit each other for 1 round. | 1/rest, save:Wis
+Roll with the Punches | The more it hurts, the more fun it gets. | 2/rest, temp:10
+Broken Bottle | The pieces of what you just broke are a weapon too. | 3/rest, atk:melee, dmg:2d6 slashing
+Use Their Own | Take the weapon out of a creature's hand and hit it with that. | 1/rest, save:Str, dmg:3d8 slashing
+Armed with a Spoon | Once a day, win a fight with the least likely thing in the room. | 1/day, atk:melee, dmg:8d10 bludgeoning
 
 @ Crafting | cra | 86 | Making, mending and inventing
 # Smithing | Better gear from the same metal | Smithing | Weapons | Armor | Toolmaking
@@ -770,6 +1040,36 @@ Mystery Stew | Nobody knows what it does until they eat it. Something wonderful 
 Soup for the Sick | A bowl of soup cures any poison or illness. | 1/rest
 Trail Snacks | Hand out snacks that heal whenever they are eaten. | 3/rest, heal:1d8
 Meal of a Lifetime | Your party eats like kings. Until they rest, everyone is healed and fearless. | 1/day, heal:6d8
+# Tailoring | Dress for the adventure you want | Sleight of Hand | Magic Clothes | Costumes | Mending
+Needle and Thread | Make or fix any clothes, bags, tents and sails. |
+Patch It Up | Clothes and light armor you mend are as good as new, or better. |
+Deep Pockets | Sew a pocket that holds as much as a wardrobe. |
+Flying Carpet | Weave a carpet that carries four people for an hour. | 1/day
+Dress the Part | Make an outfit that passes for any job, rank or country. | adv:Deception
+Quick Change | Swap your whole outfit in one breath. |
+Warm Socks | Whoever wears your clothes shrugs off heat, cold and rain. |
+Cloak of Many Colors | Whoever wears it blends into any wall or forest. | adv:Stealth
+Gloves for Every Job | Make gloves that climb, catch lightning or handle hot metal. | 1/rest
+Seven League Boots | The wearer moves much faster until they rest. | +speed10
+A Hundred Faces | Sew masks so good that your whole party can pass as other people. | 1/day
+Living Thread | Thread that sews up a wound by itself. | 2/rest, heal:2d8
+Silk Like Steel | Line your clothes with threads that turn a blade. | +ac1
+Thread of Fate | Once a day, sew two things together that nothing in the world can part. | 1/day
+# Painting | It looks so real because it is | Performance | Living Pictures | Painted Doors | Portraits
+Quick Sketch | Draw anything you have seen in seconds, down to the last button. |
+Good Likeness | Everyone who sees your portrait of a person will know them anywhere. |
+Off the Page | A small painted animal comes alive and helps you for an hour. | 2/rest
+Paint a Monster | Paint something terrible. It fights for you for 1 minute. | 1/day, atk:spell, dmg:4d10 slashing
+Painted Window | Paint a window on a wall and look through to the other side. | 2/rest
+Door on the Wall | Paint a door. It opens, once. | 1/rest
+Speaking Portrait | A portrait you paint can talk, and remembers what it sees. | 1/rest
+Splash of Color | Throw paint that blinds everyone in a 15 ft cone for 1 round. | 2/rest, save:Dex
+Paint It Real | Paint a simple object, then pick it up and use it. It lasts until you rest. | 2/rest
+Into the Picture | Step inside a painting and rest there in safety for an hour. | 1/day
+False Wall | Paint a hallway, a pit or a wall that fools everyone who sees it. | 2/rest, save:Int
+War Paint | Painted allies add this to every hit until they rest. | 1/day, dmg:1d6 bonus
+Stolen Moment | Paint a memory, and anyone who looks can step into it. | 1/rest
+The Great Work | Once a day, paint the world as it should be, and for an hour it is. | 1/day
 `;
 
 // For each ability in a path: the ability it follows, and its XP cost. The first
@@ -782,7 +1082,7 @@ export const MASTERY_NEEDS = 6;
 export const OLD_COSTS = [1, 2, 3, 4, 3, 4, 3];
 
 // Kinds of magic look like what they are, not like each other.
-const HUES = { fire: 42, ice: 215, storm: 262, stone: 70, growth: 140, moon: 240, light: 92, shadow: 320, summoning: 185, shapeshifting: 115, mind: 345 };
+const HUES = { fire: 42, ice: 215, storm: 262, stone: 70, growth: 140, moon: 240, light: 92, shadow: 320, summoning: 185, shapeshifting: 115, mind: 345, water: 230, sound: 290, teleporting: 305, time: 78 };
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 

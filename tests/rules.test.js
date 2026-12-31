@@ -123,6 +123,11 @@ test('dice stay in range and bad rolls are refused', () => {
     const c = D.d20(2, -1);
     assert.ok(c.natural >= 1 && c.natural <= 20 && c.total === c.natural + 2);
   }
+  const mixed = D.roll('2d6+1d8+1');
+  assert.deepEqual(mixed.dice.map((x) => x.sides), [6, 6, 8]);
+  assert.equal(mixed.total, mixed.dice.reduce((sum, x) => sum + x.value, 1));
+  const best = D.d20(0, 1);
+  assert.equal(best.dice.find((x) => !x.dropped).value, best.natural);
   assert.match(D.roll('2d6', { crit: true }).detail, /^4d6/);
   for (const bad of ['', 'd', '2x6', '999d6', '1d1', '2d6++1', '2d6+']) assert.equal(D.parse(bad), null, bad);
 });

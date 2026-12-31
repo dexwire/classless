@@ -28,6 +28,7 @@ export function roll(expr, { crit = false, bonus = 0 } = {}) {
   if (!terms) return null;
   let total = bonus;
   const parts = [];
+  const dice = [];
   for (const t of terms) {
     const sign = t.sign < 0 ? '−' : parts.length ? '+' : '';
     if (t.sides === undefined) {
@@ -35,12 +36,13 @@ export function roll(expr, { crit = false, bonus = 0 } = {}) {
       parts.push(`${sign} ${t.flat}`);
     } else {
       const rolls = Array.from({ length: t.count * (crit ? 2 : 1) }, () => die(t.sides));
+      dice.push(...rolls.map((value) => ({ sides: t.sides, value })));
       total += t.sign * rolls.reduce((a, b) => a + b, 0);
       parts.push(`${sign} ${rolls.length}d${t.sides} (${rolls.join(', ')})`);
     }
   }
   if (bonus) parts.push(`${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)}`);
-  return { total: Math.max(0, total), detail: parts.join(' ').trim() };
+  return { total: Math.max(0, total), detail: parts.join(' ').trim(), dice };
 }
 
 // Rolls a d20 check. mode is 1 for advantage, -1 for disadvantage, 0 for neither.
@@ -48,5 +50,7 @@ export function d20(mod = 0, mode = 0) {
   const rolls = mode ? [die(20), die(20)] : [die(20)];
   const natural = mode < 0 ? Math.min(...rolls) : Math.max(...rolls);
   const shown = mode ? `d20 (${rolls.join(', ')}, kept ${natural})` : `d20 (${natural})`;
-  return { natural, total: natural + mod, detail: `${shown} ${mod < 0 ? '−' : '+'} ${Math.abs(mod)}` };
+  const kept = rolls.indexOf(natural);
+  const dice = rolls.map((value, i) => ({ sides: 20, value, dropped: i !== kept }));
+  return { natural, dice, total: natural + mod, detail: `${shown} ${mod < 0 ? '−' : '+'} ${Math.abs(mod)}` };
 }
