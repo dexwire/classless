@@ -20,7 +20,7 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | `js/traits.js` | Every trait, as editable text |
 | `js/tree.js` | How the choices are grouped in threes |
 | `js/rules.js` | How scores, attacks, rests and learning work |
-| `js/dice.js` | Dice |
+| `js/dice.js`, `js/dieshape.js` | Rolling dice, and drawing each one in its real shape |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
 | `js/app.js`, `css/app.css` | The pages |
 | `server/` | The SpacetimeDB database, and the source of `vendor/cloud.js` |

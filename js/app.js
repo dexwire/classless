@@ -2,6 +2,7 @@ import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
 import { ROOT, NODES, trailTo } from './tree.js';
 import * as R from './rules.js';
 import * as D from './dice.js';
+import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
 import { icon } from './icons.js';
 import { store, find, add, remove, touch, clean, cleanItem, newId } from './store.js';
@@ -31,15 +32,15 @@ const current = () => find(ui.id);
 
 // ---------- Rolling ----------
 
-function record({ label, total, detail, natural, crit, note, follow = [] }) {
+function record({ label, total, detail, dice = [], natural, crit, note, follow = [] }) {
   const who = ui.page === 'character' ? current()?.name || '' : '';
-  ui.last = { label, total, detail, natural, crit, note, follow, who };
+  ui.last = { label, total, detail, dice, natural, crit, note, follow, who };
   if (total !== undefined) {
     log = [{ who, label, total, detail, natural, crit: !!crit }, ...log].slice(0, 40);
     try { localStorage.setItem('classless.log', JSON.stringify(log)); } catch { /* the log is only a convenience */ }
   }
-  renderResult();
   renderTray();
+  renderResult();
 }
 
 // The dice tray's advantage switch applies to the next d20 only.
@@ -94,6 +95,11 @@ const SCORE_NAMES = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', In
 const rollable = (a) => a.atk || a.dmg || a.heal || a.save;
 const isAction = (a) => rollable(a) || a.mp || a.uses;
 const abilityCost = (ch, a) => [a.mp && `${a.mp} MP`, a.uses && `${R.usesLeft(ch, a)} of ${a.uses.max} left`].filter(Boolean).join(', ');
+// The dice to pick up for a roll, drawn as the real thing.
+const handful = (dice) => {
+  const all = D.parse(dice).flatMap((t) => (t.sides ? Array.from({ length: t.count }, () => t.sides) : []));
+  return `<div class="handful">${all.map((n) => die(n)).join('')}<b>${dice}</b></div>`;
+};
 const average = (dice) => D.parse(dice).reduce((sum, t) => sum + (t.sides ? (t.count * (t.sides + 1)) / 2 : t.flat), 0);
 const facts = (a) => [
   a.mp && `Costs ${a.mp} MP each time`, a.uses && `${a.uses.max === 1 ? 'Once' : a.uses.max === 2 ? 'Twice' : `${a.uses.max} times`} per ${a.uses.per === 'day' ? 'long rest' : 'rest'}`,
@@ -252,6 +258,7 @@ function attackCard(ch, d, i) {
   return `<div class="sheet-head" style="--hue:190">${icon(a.style === 'unarmed' ? 'wpn.unarmed' : a.style === 'ranged' ? 'wpn.ranged' : 'wpn.melee')}<div><h2 id="sheet-title" tabindex="-1" autofocus>${esc(a.name)}</h2><small>Attack</small></div></div>
     <p>Roll to see if you hit. If you do, roll the damage.</p>
     <ul class="facts" style="--hue:190"><li>${signed(a.hit)} to hit ${modeMark(a.mode)}</li><li>${a.dice}${a.mod ? ` ${signed(a.mod)}` : ''} damage</li>${a.untrained ? '<li>You are not trained with this weapon yet</li>' : ''}</ul>
+    ${handful(a.dice)}
     <button class="primary large" data-do="attack:${i}">Attack</button>`;
 }
 
@@ -265,6 +272,7 @@ function abilityCard(ch, d, a) {
     <div class="sheet-head">${icon(a.path.id)}<div><h2 id="sheet-title" tabindex="-1" autofocus>${a.name}</h2><small>${a.path.name}. ${KINDS[isAction(a) ? kind(a) : 'always']}</small></div></div>
     <p>${a.text}</p>
     <ul class="facts">${facts(a).filter((f) => !/^Costs|per (long )?rest$/.test(f)).map((f) => `<li>${f}</li>`).join('')}</ul>
+    ${a.dmg || a.heal ? handful(a.dmg || a.heal) : ''}
     ${stock ? `<div class="stock">${stock}</div>` : ''}</div>
     ${isAction(a) ? `<div class="row wrap"><button class="primary large" data-do="use:${a.id}"${can ? '' : ' disabled'}>${can ? 'Use it' : ch.mp < (a.mp || 0) ? 'Not enough MP' : 'Used up'}</button>
       ${rollable(a) && (a.mp || a.uses) ? `<button class="quiet" data-do="reroll:${a.id}">Roll again for free</button>` : ''}</div>
@@ -521,19 +529,23 @@ function renderTray() {
   tray.classList.toggle('open', ui.tray);
   tray.inert = !ui.tray && !matchMedia('(min-width: 1100px)').matches;
   const keep = document.activeElement?.id === 'pool' ? document.activeElement.selectionStart : null;
+  const slot = tray.querySelector('.tray-result');
   tray.innerHTML = `
     <div class="tray-head"><h2>Dice</h2><button class="quiet close" data-do="tray">Close</button></div>
-    <div class="dice">${[4, 6, 8, 10, 12, 20, 100].map((n) => `<button data-do="pool:d${n}">d${n}</button>`).join('')}<button data-do="poolclear"${ui.pool ? '' : ' disabled'}>Clear</button></div>
+    <div class="dice">${[4, 6, 8, 10, 12, 20, 100].map((n) => `<button class="pick-die" data-do="pool:d${n}" aria-label="Add a d${n}">${die(n)}<span>d${n}</span></button>`).join('')}<button data-do="poolclear"${ui.pool ? '' : ' disabled'}>Clear</button></div>
     <form data-form="pool" class="pool"><input id="pool" name="pool" data-input="pool" value="${esc(ui.pool)}" placeholder="2d6+3" aria-label="Dice to roll" autocomplete="off" autocapitalize="off" spellcheck="false" /><button class="primary">Roll</button></form>
+    <div class="tray-result sheet-result" role="status" aria-live="polite"></div>
     <fieldset class="modes"><legend>Next 20-sided roll</legend>${[[-1, 'Worst of 2'], [0, 'Normal'], [1, 'Best of 2']].map(([v, t]) => `<button type="button" data-do="mode:${v}" aria-pressed="${ui.mode === v}">${t}</button>`).join('')}</fieldset>
     <h3>Recent rolls</h3>
     ${log.length ? `<ol class="log">${log.map((l) => `<li><b class="${l.natural === 20 ? 'good' : l.natural === 1 ? 'bad' : ''}">${l.total}</b><span><strong>${esc(l.label)}</strong><small>${esc(l.detail)}${l.who ? `<br>${esc(l.who)}` : ''}</small></span></li>`).join('')}</ol>` : '<p class="muted">Tap a die, or any number on your sheet.</p>'}`;
+  if (slot) tray.querySelector('.tray-result').replaceWith(slot);
   if (keep !== null) { $('#pool').focus(); $('#pool').setSelectionRange(keep, keep); }
 }
 
 function renderResult() {
   const toast = $('#result');
-  const inside = ui.sheet && $('#sheet .sheet-result');
+  // On a phone the open dice tray covers the page, so its rolls land inside it.
+  const inside = ui.sheet ? $('#sheet .sheet-result') : ui.tray && !matchMedia('(min-width: 1100px)').matches ? $('#tray .tray-result') : null;
   const box = inside || toast;
   const r = ui.last;
   toast.hidden = !r || !!inside;
@@ -541,8 +553,9 @@ function renderResult() {
   if (!r) { box.innerHTML = ''; return; }
   const face = r.natural === 20 ? ' crit' : r.natural === 1 ? ' fumble' : '';
   box.innerHTML = `
-    ${r.total !== undefined ? `<div class="face${face}"><b>${r.total}</b></div>` : ''}
+    ${r.total !== undefined ? `<b class="total${face}">${r.total}</b>` : ''}
     <div class="result-text"><strong>${esc(r.label)}</strong>
+      ${r.dice.length && r.dice.length <= 24 ? `<div class="rolled">${r.dice.map((x) => die(x.sides, x.value, x.dropped ? 'dropped' : face.trim())).join('')}</div>` : ''}
       ${r.natural === 20 ? '<p>Natural 20!</p>' : r.natural === 1 ? '<p>Natural 1.</p>' : ''}
       ${r.note ? `<p>${esc(r.note)}</p>` : ''}${r.detail ? `<small>${esc(r.detail)}</small>` : ''}
       ${r.follow?.length ? `<div class="row wrap">${r.follow.map((f, i) => `<button data-do="follow:${i}">${esc(f.text)}</button>`).join('')}</div>` : ''}
@@ -689,7 +702,7 @@ const act = {
   copy() { const ch = add({ ...current(), name: `${current().name} (copy)`.slice(0, 60) }); location.hash = `#/c/${ch.id}/play`; },
   delete() { dialog(`Delete ${esc(current().name)}?`, '<p>This removes the character from this device and from your account. It cannot be undone.</p><div class="dialog-end"><button data-do="close">Keep</button><button class="danger" data-do="reallydelete">Delete</button></div>'); },
   reallydelete() { const ch = current(); $('#dialog').close(); if (ch) remove(ch); location.hash = '#/'; },
-  tray() { ui.tray = !ui.tray; renderTray(); render(); },
+  tray() { $('#tray .tray-result').innerHTML = ''; ui.last = null; ui.tray = !ui.tray; renderTray(); renderResult(); render(); },
   pool(d) {
     // Tapping d6 twice gives 2d6.
     const last = ui.pool.match(/(^|[+-])(\d*)(d\d+)$/);
