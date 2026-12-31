@@ -1,6 +1,6 @@
 // Character rules. Everything here is a plain function of the character, so the
 // sheet never stores a number it could work out.
-import { DISCIPLINES, ABILITIES } from './traits.js';
+import { DISCIPLINES, ABILITIES, MASTERY_NEEDS } from './traits.js';
 
 export const SAVES = [['Str', 'str'], ['Dex', 'dex'], ['Con', 'con'], ['Int', 'int'], ['Wis', 'wis'], ['Cha', 'cha']];
 
@@ -109,15 +109,30 @@ export function derive(ch) {
 
 export const abilityDC = (d, a) => 8 + d.prof + d.mods[a.path.disc.key];
 
+// How many abilities of a path are known, not counting its mastery.
+export const known = (ch, path) => path.abilities.filter((a) => !a.mastery && ch.owned.includes(a.id)).length;
+
 // The unowned steps that lead to an ability, in the order you would buy them.
 export function route(ch, ability) {
+  if (ability.mastery && !ch.owned.includes(ability.id)) {
+    const missing = Math.max(0, MASTERY_NEEDS - known(ch, ability.path));
+    // The cheapest way there, always buying what an ability needs first.
+    const steps = [];
+    const has = (a) => ch.owned.includes(a.id) || steps.includes(a);
+    while (steps.length < missing) {
+      steps.push(ability.path.abilities.filter((a) => !a.mastery && !has(a) && (!a.needs || has(a.needs))).sort((a, b) => a.cost - b.cost)[0]);
+    }
+    return [...steps, ability];
+  }
   const steps = [];
   for (let a = ability; a && !ch.owned.includes(a.id); a = a.needs) steps.unshift(a);
   return steps;
 }
 
-export const canLearn = (ch, a) => !ch.owned.includes(a.id) && (!a.needs || ch.owned.includes(a.needs.id));
-export const canRefund = (ch, a) => ch.owned.includes(a.id) && !a.path.abilities.some((b) => b.needs === a && ch.owned.includes(b.id));
+export const canLearn = (ch, a) => !ch.owned.includes(a.id) && (a.mastery ? known(ch, a.path) >= MASTERY_NEEDS : !a.needs || ch.owned.includes(a.needs.id));
+export const canRefund = (ch, a) => ch.owned.includes(a.id) && (a.mastery || (
+  !a.path.abilities.some((b) => b.needs === a && ch.owned.includes(b.id))
+  && (known(ch, a.path) > MASTERY_NEEDS || !ch.owned.includes(a.path.abilities.at(-1).id))));
 
 export function learn(ch, a) {
   if (!canLearn(ch, a) || ch.xp < a.cost) return false;

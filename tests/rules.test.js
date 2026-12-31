@@ -15,9 +15,11 @@ const fresh = (extra) => clean({ v: 2, name: 'Test', ...extra });
 
 test('every path forks the same way and names only real skills, saves and dice', () => {
   for (const p of PATHS.values()) {
-    assert.equal(p.abilities.length, 7, p.id);
+    assert.equal(p.abilities.length, 14, p.id);
     if (p.skill) assert.ok(R.SKILLS[p.skill], p.skill);
-    assert.equal(p.abilities.filter((a) => a.needs === p.abilities[0]).length, 3, p.id);
+    const opened = (a) => p.abilities.filter((b) => b.needs === a);
+    assert.equal(opened(p.abilities[0]).length, 3, p.id);
+    for (const b of p.branches) assert.deepEqual(opened(p.abilities[b.first]).map((a) => a.step).sort((x, y) => x - y), b.rest, `${p.id} ${b.label}`);
   }
   for (const a of ABILITIES.values()) {
     for (const s of [...a.adv, ...a.expert]) assert.ok(R.SKILLS[s], `${a.id}: ${s}`);
@@ -45,8 +47,26 @@ test('learning follows the path, costs XP and can be traded back from the end', 
   assert.deepEqual([ch.xp, ch.mp], [3, 6]);
 });
 
+test('mastery opens at six abilities and holds on to them', () => {
+  const p = PATHS.get('mag.fire');
+  const last = p.abilities.at(-1);
+  const ch = fresh({ xp: 50 });
+  const steps = R.route(ch, last);
+  assert.equal(steps.length, 7);
+  assert.equal(R.learn(ch, last), false);
+  for (const a of steps) assert.ok(R.learn(ch, a), a.name);
+  assert.equal(R.canRefund(ch, steps[5]), false);
+  assert.equal(clean({ ...ch, owned: ch.owned.slice(1) }).owned.includes(last.id), false);
+  assert.ok(R.refund(ch, last) && R.refund(ch, steps[5]));
+});
+
+test('ability names are never used twice', () => {
+  const names = [...ABILITIES.values()].map((a) => a.name);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});
+
 test('scores, proficiency and training feed the sheet', () => {
-  const owned = PATHS.get('dex.stealth').abilities.map((a) => a.id);
+  const owned = PATHS.get('dex.stealth').abilities.slice(0, 7).map((a) => a.id);
   const d = R.derive(fresh({ owned }));
   assert.deepEqual([d.scores.dex, d.mods.dex, d.spent, d.prof], [17, 3, 16, 3]);
   assert.equal(d.skills.find((s) => s.name === 'Stealth').mod, 9);

@@ -6,11 +6,17 @@ import { icon } from './icons.js';
 const paths = [...PATHS.values()];
 const step = 360 / paths.length;
 const at = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`; };
-// One line per ability, in the order traits.js lists them.
+// One line per ability, in the order traits.js lists them. Each branch grows
+// outward by one piece for every ability learned on it, and mastery tips the ray.
+const BRANCH = [0, 0, -1, -1, 1, 1, 0, -1, -1, 1, 1, 0, 0, 0];
+const PIECE = [0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 2, 1, 2, 0];
 const line = (mid, n) => {
   if (n === 0) return `M${at(19, mid)}L${at(27, mid)}`;
-  const side = mid + [0, 0, -1, -1, 1, 1, 0][n] * step * 0.3;
-  return n === 1 || n === 2 || n === 4 ? `M${at(27, mid)}L${at(37, side)}` : `M${at(38.5, side)}L${at(48, side)}`;
+  if (n === 13) return `M${at(49, mid - step * 0.3)}L${at(49, mid + step * 0.3)}`;
+  const side = mid + BRANCH[n] * step * 0.3;
+  if (n === 1 || n === 2 || n === 4) return `M${at(27, mid)}L${at(35, side)}`;
+  const from = 36.6 + PIECE[n] * 3.7;
+  return `M${at(from, side)}L${at(from + 2, side)}`;
 };
 
 export const RACES = ['Human', 'Elf', 'Dwarf', 'Halfling', 'Orc', 'Goblin', 'Tiefling', 'Dragonborn', 'Lizardfolk', 'Birdfolk', 'Giantkin', 'Trollkin', 'Fairy', 'Construct', 'Spirit'];

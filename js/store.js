@@ -1,6 +1,6 @@
 // Saved characters. Guests save on this device. Each signed-in account has its
 // own slot, so two people sharing a browser never mix characters.
-import { ABILITIES, OLD_COSTS } from './traits.js';
+import { ABILITIES, OLD_COSTS, MASTERY_NEEDS } from './traits.js';
 import { CONDITIONS, ARMOR, DICE, clamp } from './rules.js';
 
 const GUEST = 'classless.guest';
@@ -24,9 +24,13 @@ export function cleanItem(i) {
 export function clean(c) {
   const claimed = new Set(Array.isArray(c?.owned) ? c.owned : []);
   const owned = [];
-  for (const a of ABILITIES.values()) if (claimed.has(a.id) && (!a.needs || owned.includes(a.needs.id))) owned.push(a.id);
+  for (const a of ABILITIES.values()) {
+    if (!claimed.has(a.id) || (a.needs && !owned.includes(a.needs.id))) continue;
+    if (a.mastery && a.path.abilities.filter((b) => owned.includes(b.id)).length < MASTERY_NEEDS) continue;
+    owned.push(a.id);
+  }
   // Traits became cheaper in version 2, so older characters get the difference.
-  const back = c?.v === 2 ? 0 : owned.reduce((sum, id) => { const a = ABILITIES.get(id); return sum + OLD_COSTS[a.step] - a.cost; }, 0);
+  const back = c?.v === 2 ? 0 : owned.reduce((sum, id) => { const a = ABILITIES.get(id); return sum + (OLD_COSTS[a.step] ?? a.cost) - a.cost; }, 0);
   const ch = {
     v: 2, id: safeId(c?.id), name: str(c?.name, 60) || 'Unnamed', ancestry: str(c?.ancestry, 60), origin: str(c?.origin, 80),
     looks: str(c?.looks, 2000), notes: str(c?.notes, 20000),
