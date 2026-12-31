@@ -131,3 +131,4 @@ const PATHS = {
 };
 
 export const icon = (name) => `<svg class="icon" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="${PATHS[name] || PATHS['k.use']}"/></svg>`;
+export const addIcons = (more) => Object.assign(PATHS, more);

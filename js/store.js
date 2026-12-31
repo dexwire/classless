@@ -7,9 +7,9 @@ const GUEST = 'classless.guest';
 const LEGACY = 'tabletopTraitState';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-const num = (v, lo, hi, dflt = lo) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.trunc(+v))) : dflt);
-const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-const safeId = (v) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId());
+export const num = (v, lo, hi, dflt = lo) => (Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.trunc(+v))) : dflt);
+export const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+export const safeId = (v) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId());
 
 export function cleanItem(i) {
   const kind = ['weapon', 'armor', 'shield', 'other'].includes(i?.kind) ? i.kind : 'other';
@@ -97,6 +97,12 @@ export function useSlot(accountId) {
   if (key === store.key) return;
   // Characters made as a guest move into the account that signs in.
   const guests = accountId && store.key === GUEST ? store.characters : [];
+  // So does the game they were running, unless the account already has one.
+  const table = accountId && store.key === GUEST ? localStorage.getItem(`${GUEST}.dm`) : null;
+  if (table) {
+    if (!localStorage.getItem(`${key}.dm`)) localStorage.setItem(`${key}.dm`, table);
+    localStorage.removeItem(`${GUEST}.dm`);
+  }
   store.key = key;
   Object.assign(store, read(key));
   for (const g of guests) if (!find(g.id)) store.characters.push(g);
