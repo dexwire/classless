@@ -6,17 +6,18 @@ globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v
 saved.set('tabletopTraitState', JSON.stringify({ characters: [{ name: 'Old Hand', race: 'Elf', xp: 2, traits: { magic: { pyromancer: 3 }, weapons: { melee: 1 } } }] }));
 
 const { ABILITIES, PATHS } = await import('../js/traits.js');
+const { ROOT, NODES, trailTo } = await import('../js/tree.js');
 const R = await import('../js/rules.js');
 const D = await import('../js/dice.js');
 const { clean, store } = await import('../js/store.js');
 const get = (id) => ABILITIES.get(id);
-const fresh = (extra) => clean({ name: 'Test', ...extra });
+const fresh = (extra) => clean({ v: 2, name: 'Test', ...extra });
 
 test('every path forks the same way and names only real skills, saves and dice', () => {
   for (const p of PATHS.values()) {
-    assert.equal(p.abilities.length, 6, p.id);
+    assert.equal(p.abilities.length, 7, p.id);
     if (p.skill) assert.ok(R.SKILLS[p.skill], p.skill);
-    assert.equal(p.abilities[4].needs, p.abilities[1], p.id);
+    assert.equal(p.abilities.filter((a) => a.needs === p.abilities[0]).length, 3, p.id);
   }
   for (const a of ABILITIES.values()) {
     for (const s of [...a.adv, ...a.expert]) assert.ok(R.SKILLS[s], `${a.id}: ${s}`);
@@ -33,8 +34,8 @@ test('everyone starts from the same place', () => {
 
 test('learning follows the path, costs XP and can be traded back from the end', () => {
   const ch = fresh({ xp: 6 });
-  const goal = get('mag.fire.firewall');
-  assert.deepEqual(R.route(ch, goal).map((a) => a.name), ['Spark', 'Floor is Lava', 'Firewall']);
+  const goal = get('mag.fire.burning-weapons');
+  assert.deepEqual(R.route(ch, goal).map((a) => a.name), ['Spark', 'Firewall', 'Burning Weapons']);
   assert.equal(R.learn(ch, goal), false);
   for (const a of R.route(ch, goal)) assert.ok(R.learn(ch, a));
   assert.equal(ch.xp, 0);
@@ -47,7 +48,7 @@ test('learning follows the path, costs XP and can be traded back from the end', 
 test('scores, proficiency and training feed the sheet', () => {
   const owned = PATHS.get('dex.stealth').abilities.map((a) => a.id);
   const d = R.derive(fresh({ owned }));
-  assert.deepEqual([d.scores.dex, d.mods.dex, d.spent, d.prof], [16, 3, 17, 3]);
+  assert.deepEqual([d.scores.dex, d.mods.dex, d.spent, d.prof], [17, 3, 16, 3]);
   assert.equal(d.skills.find((s) => s.name === 'Stealth').mod, 9);
   assert.equal(d.saves.find((s) => s.key === 'dex').mod, 6);
 });
@@ -60,6 +61,19 @@ test('armor and weapons need training', () => {
   const owned = ['con.armor.light-armor', 'con.armor.medium-armor', 'con.armor.heavy-armor', 'wpn.melee.common-weapons', 'wpn.melee.rare-weapons'];
   const trained = R.derive(fresh({ items, owned }));
   assert.deepEqual([trained.attacks[1].hit, trained.attacks[1].mode, trained.untrained.length], [3, 0, 0]);
+});
+
+test('every choice opens three more until it reaches a path, and no path is missed', () => {
+  for (const n of NODES.values()) if (n.children) assert.equal(n.children.length, 3, n.id);
+  assert.equal(new Set(ROOT.paths).size, PATHS.size);
+  assert.equal(ROOT.paths.length, PATHS.size);
+  assert.deepEqual(trailTo('mag.fire'), ['power', 'mag', 'elements', 'mag.fire']);
+});
+
+test('characters saved before abilities got cheaper are paid the difference once', () => {
+  const old = clean({ name: 'Early', xp: 1, owned: ['mag.light.guiding-bolt', 'mag.light.smite', 'mag.light.banish-undead', 'mag.light.sunburst'] });
+  assert.equal(old.xp, 3);
+  assert.equal(clean(old).xp, 3);
 });
 
 test('damage, healing, rests and limited uses', () => {

@@ -1,6 +1,6 @@
 // Saved characters. Guests save on this device. Each signed-in account has its
 // own slot, so two people sharing a browser never mix characters.
-import { ABILITIES } from './traits.js';
+import { ABILITIES, OLD_COSTS } from './traits.js';
 import { CONDITIONS, ARMOR, DICE, clamp } from './rules.js';
 
 const GUEST = 'classless.guest';
@@ -25,10 +25,12 @@ export function clean(c) {
   const claimed = new Set(Array.isArray(c?.owned) ? c.owned : []);
   const owned = [];
   for (const a of ABILITIES.values()) if (claimed.has(a.id) && (!a.needs || owned.includes(a.needs.id))) owned.push(a.id);
+  // Traits became cheaper in version 2, so older characters get the difference.
+  const back = c?.v === 2 ? 0 : owned.reduce((sum, id) => { const a = ABILITIES.get(id); return sum + OLD_COSTS[a.step] - a.cost; }, 0);
   const ch = {
-    id: safeId(c?.id), name: str(c?.name, 60) || 'Unnamed', ancestry: str(c?.ancestry, 60), origin: str(c?.origin, 80),
+    v: 2, id: safeId(c?.id), name: str(c?.name, 60) || 'Unnamed', ancestry: str(c?.ancestry, 60), origin: str(c?.origin, 80),
     looks: str(c?.looks, 2000), notes: str(c?.notes, 20000),
-    xp: num(c?.xp, 0, 9999, 0), hp: num(c?.hp, 0, 9999, 20), mp: num(c?.mp, 0, 9999, 0), temp: num(c?.temp, 0, 999, 0),
+    xp: Math.min(9999, num(c?.xp, 0, 9999, 0) + back), hp: num(c?.hp, 0, 9999, 20), mp: num(c?.mp, 0, 9999, 0), temp: num(c?.temp, 0, 999, 0),
     owned, goal: ABILITIES.has(c?.goal) && !owned.includes(c.goal) ? c.goal : null,
     uses: Object.fromEntries(Object.entries(c?.uses || {}).filter(([id]) => owned.includes(id)).map(([id, n]) => [id, num(n, 0, 99)])),
     conditions: (Array.isArray(c?.conditions) ? c.conditions : []).filter((x) => Object.hasOwn(CONDITIONS, x)),
