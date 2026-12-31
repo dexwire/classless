@@ -219,7 +219,7 @@ Still Standing | Below half health, your attacks have advantage. |
 Pain Is a Teacher | After a damage type hurts you, take half damage from it until you rest. | 1/rest
 Beyond Pain | For 1 minute you feel nothing. Take the damage only when it ends. | 1/day
 
-@ Intelligence | int | 235 | Knowledge, planning and solving puzzles
+@ Intelligence | int | 225 | Knowledge, planning and solving puzzles
 # Arcana | Understand how magic works | Arcana | Unweave | Scroll Study | Identify
 Magnet | Sense magic within 60 ft and point to its source. |
 Discerner | Touch a magic item or effect to learn what it does. |
@@ -450,7 +450,7 @@ Stay with Me | An ally at 0 HP stands up at your voice. | 1/day, heal:1d8
 Shared Courage | Allies who can see you cannot be frightened. |
 Army of Friends | Everyone you have ever helped arrives to help you. | 1/day, dmg:8d8 volley
 
-@ Magic | mag | 295 | Elements, spirits and changing shape
+@ Magic | mag | 262 | Elements, spirits and changing shape
 # Fire | Loud, bright and hard to stop | Arcana | Wildfire | Ember Craft | Burning Ground
 Spark | Throw a bolt of fire up to 60 ft. | atk:spell, dmg:1d8 fire
 Floor is Lava | Heat a 15 ft circle within 20 ft. It burns anyone who stands in it for 1 minute. | mp2, save:Dex, dmg:2d4 fire
@@ -617,7 +617,7 @@ Overhear Thoughts | Hear what someone is thinking right now. | mp2, save:Wis
 Mind Spike | Stab at a mind. No armor can stop it. | mp3, save:Int, dmg:5d6 psychic
 Dream Made Real | One thing you imagine becomes real for an hour. | mp6, 1/day
 
-@ Weapons | wpn | 200 | Blades, bows, fists and shields
+@ Weapons | wpn | 190 | Blades, bows, fists and shields
 # Melee | Up close with steel | none | Great Weapons | Twin Blades | Swordplay
 Common Weapons | You are trained with melee weapons up to d6. | melee:d6
 Rare Weapons | You are trained with melee weapons up to d8, and better at blocking with them. | melee:d8, +ac1
@@ -781,6 +781,9 @@ export const MASTERY_NEEDS = 6;
 // Costs before each path had three branches. Older saves are refunded the difference.
 export const OLD_COSTS = [1, 2, 3, 4, 3, 4, 3];
 
+// Kinds of magic look like what they are, not like each other.
+const HUES = { fire: 42, ice: 215, storm: 262, stone: 70, growth: 140, moon: 240, light: 92, shadow: 320, summoning: 185, shapeshifting: 115, mind: 345 };
+
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function parseOptions(text) {
@@ -813,7 +816,7 @@ for (const line of SOURCE.split('\n').map((l) => l.trim()).filter(Boolean)) {
   } else if (line.startsWith('#')) {
     const [name, about, skill, a, b, c] = parts;
     const disc = DISCIPLINES.at(-1);
-    const path = { id: `${disc.key}.${slug(name)}`, name, about, skill: skill === 'none' ? null : skill, disc, abilities: [], branches: [[c, 1, [6, 11, 12]], [a, 2, [3, 7, 8]], [b, 4, [5, 9, 10]]].map(([label, first, rest]) => ({ label, first, rest })) };
+    const path = { id: `${disc.key}.${slug(name)}`, hue: (disc.key === 'mag' && HUES[slug(name)]) || disc.hue, name, about, skill: skill === 'none' ? null : skill, disc, abilities: [], branches: [[c, 1, [6, 11, 12]], [a, 2, [3, 7, 8]], [b, 4, [5, 9, 10]]].map(([label, first, rest]) => ({ label, first, rest })) };
     disc.paths.push(path);
     PATHS.set(path.id, path);
   } else {

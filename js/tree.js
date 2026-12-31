@@ -45,14 +45,14 @@ export const NODES = new Map();
 (function index(node, parent, hue) {
   node.parent = parent;
   node.hue = node.hue ?? hue;
-  if (node.path) Object.assign(node, { name: node.path.name, hint: node.path.about });
+  if (node.path) Object.assign(node, { name: node.path.name, hint: node.path.about, hue: node.path.hue });
   NODES.set(node.id, node);
   // Every path under this node, used to show how much of it has been learned.
   node.paths = node.path ? [node.path] : node.children.flatMap((c) => { index(c, node, node.hue); return c.paths; });
 })(ROOT, null, undefined);
 Object.assign(NODES.get('body'), { hue: 20 });
-Object.assign(NODES.get('wits'), { hue: 235 });
-Object.assign(NODES.get('power'), { hue: 295 });
+Object.assign(NODES.get('wits'), { hue: 225 });
+Object.assign(NODES.get('power'), { hue: 262 });
 
 // The choices that lead to a node, starting below the root.
 export function trailTo(id) {

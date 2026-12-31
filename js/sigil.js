@@ -35,7 +35,7 @@ export function sigil(ch, focus = null) {
     const off = [];
     path.abilities.forEach((a, n) => (owned.has(a.id) ? on : off).push(line(i * step, n)));
     const dim = focus && !focus.includes(path) ? ' dim' : '';
-    return `<g class="ray${dim}" style="--hue:${path.disc.hue}"><path class="off" d="${off.join('')}"/><path class="on" d="${on.join('')}"/></g>`;
+    return `<g class="ray${dim}" style="--hue:${path.hue}"><path class="off" d="${off.join('')}"/><path class="on" d="${on.join('')}"/></g>`;
   });
   return `<span class="sigil"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle class="core" r="16"/>${rays.join('')}</svg>${face(ch)}</span>`;
 }
