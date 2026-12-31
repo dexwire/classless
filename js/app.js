@@ -171,12 +171,9 @@ function home() {
   }
   const race = (r) => `<label class="race${r === 'custom' ? ' custom' : ''}"><input type="radio" name="race" value="${r}"${r === 'Human' ? ' checked' : ''} />${icon(`r.${r}`)}<span>${r === 'custom' ? 'Type your own' : r}</span></label>`;
   return `${topbar()}<main class="home making">
-    <section class="hero">
-      ${sigil({ owned: HERO, ancestry: 'Elf' })}
-      <div><h1>${list.length ? 'Someone new' : 'Start as nobody. Become anyone.'}</h1>
-      <p class="lead">Play a story with friends around a table. There are no classes to choose from. You pick up one ability at a time, and what you learn decides who you are.</p>
-      ${game.running() ? `<button class="primary" data-do="game:continue:${game.running().id}">Back to running ${esc(game.running().name)}</button>` : ''}${list.length ? '<button class="quiet" data-do="create">Back to your characters</button>' : '<button data-do="help">New to this? How to play</button>'}</div>
-    </section>
+    <h1 class="hidden-title">New character</h1>
+    <div class="hero">${sigil({ owned: HERO, ancestry: 'Elf' })}</div>
+    ${game.running() ? `<button class="primary" data-do="game:continue:${game.running().id}">Back to running ${esc(game.running().name)}</button>` : ''}${list.length ? '<button class="quiet" data-do="create">Back to your characters</button>' : ''}
     <form class="panel new" data-form="create">
       <label class="big">What is your character called?<input name="name" maxlength="60" required autocomplete="off" /></label>
       <fieldset class="races"><legend>What race are they?</legend><div class="race-grid">${RACES.slice(0, 15).map(race).join('')}</div>

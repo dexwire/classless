@@ -20,7 +20,8 @@ const line = (mid, n) => {
 };
 
 export const RACES = ['Human', 'Elf', 'Dwarf', 'Halfling', 'Orc', 'Goblin', 'Tiefling', 'Dragonborn', 'Lizardfolk', 'Birdfolk', 'Giantkin', 'Trollkin', 'Fairy', 'Construct', 'Spirit',
-  'Gnome', 'Catfolk', 'Foxfolk', 'Wolffolk', 'Bearfolk', 'Rabbitfolk', 'Mousefolk', 'Frogfolk', 'Turtlefolk', 'Merfolk', 'Sharkfolk', 'Octofolk', 'Minotaur', 'Centaur', 'Goatfolk', 'Deerfolk', 'Horsefolk', 'Lionfolk', 'Boarfolk', 'Elephantfolk', 'Apefolk', 'Owlfolk', 'Ravenfolk', 'Batfolk', 'Snakefolk', 'Beefolk', 'Mothfolk', 'Spiderfolk', 'Mushroomfolk', 'Treefolk', 'Slimefolk', 'Skeleton', 'Vampire', 'Angelborn', 'Genie', 'Cyclops', 'Shadowkin', 'Starborn'];
+  'Gnome', 'Catfolk', 'Foxfolk', 'Wolffolk', 'Bearfolk', 'Rabbitfolk', 'Mousefolk', 'Frogfolk', 'Turtlefolk', 'Merfolk', 'Sharkfolk', 'Octofolk', 'Minotaur', 'Centaur', 'Goatfolk', 'Deerfolk', 'Horsefolk', 'Lionfolk', 'Boarfolk', 'Elephantfolk', 'Apefolk', 'Owlfolk', 'Ravenfolk', 'Batfolk', 'Snakefolk', 'Beefolk', 'Mothfolk', 'Spiderfolk', 'Mushroomfolk', 'Treefolk', 'Slimefolk', 'Skeleton', 'Vampire', 'Angelborn', 'Genie', 'Cyclops', 'Shadowkin', 'Starborn',
+  'Gargoyle', 'Gorgon', 'Harpy', 'Oni', 'Scarecrow', 'Mummy', 'Crabfolk', 'Scorpionfolk', 'Crocfolk'];
 // Races the player typed in get their initial instead of a picture.
 function face({ ancestry, name }) {
   const race = RACES.find((r) => r.toLowerCase() === (ancestry || '').trim().toLowerCase());
