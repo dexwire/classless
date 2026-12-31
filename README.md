@@ -9,6 +9,8 @@ A tabletop game with no classes. Everyone starts with 20 HP, 3 XP and no abiliti
 - **Every choice opens three more.** Pick Body, Mind or Power, then keep choosing until you reach a path.
 - **Paths** open with one ability, then split into three branches, and each branch splits into three again. The first step costs 1 XP, the second 2 and the third 3. Knowing any 6 opens the path's mastery for 5 XP. You can learn them all.
 - **Proficiency** starts at +2 and rises with total XP spent (15, 40, 80 and 130).
+- **The table** is a grid map that grows as you explore. The dungeon master picks what is behind each door from three suggestions, or the app does it. Moving, attacks, abilities, doors, traps and loot follow the same rules as the character sheet.
+- **Lobbies** let the dungeon master invite friends with a link. Characters stay on their player's device and can join any number of games.
 - **The dungeon master** switches sides with the button at the top right: ready-made stories told scene by scene, fights, maps, people, loose ends and notes. These are saved on the device, not online.
 - **Trading back** a trait is only possible while resting.
 
@@ -26,18 +28,27 @@ The site is plain HTML, CSS and JavaScript with no build step. Run `python3 -m h
 | `js/bestiary.js` | Every enemy, as editable text |
 | `js/stories.js` | The ready-made stories, as editable text |
 | `js/dungeon.js`, `js/ideas.js` | Rolling up dungeons, loot, traps, people and places |
+| `js/game.js` | The table: the map with its panels, invites and settings |
+| `js/world.js`, `js/places.js` | Growing the map, turns and everything that can happen on it |
+| `js/board.js`, `js/art.js` | Showing the map, and drawing it in four styles |
+| `js/net.js` | Lobbies |
 | `js/store.js`, `js/cloud.js` | Saving on the device and online |
 | `js/app.js`, `css/app.css` | The pages |
 | `server/` | The SpacetimeDB database, and the source of `vendor/cloud.js` |
 
 Saved characters store trait ids made from their names, so renaming a trait removes it from existing characters.
 
-## Switching on online saves
+## Lobbies and online saves
 
-1. Sign up at https://spacetimedb.com and create a SpacetimeAuth project. Its default client has a client ID.
+The dungeon master's device runs the game. Players join with a link, and the `classlesscrawler` database on SpacetimeDB passes messages between them. Nobody has to sign in to play.
+
+To publish the database, install the [SpacetimeDB CLI](https://spacetimedb.com/install) and run `cd server && npm install && spacetime login && spacetime publish -s maincloud classlesscrawler`.
+
+Saving characters online also needs a sign-in:
+
+1. Create a SpacetimeAuth project at https://spacetimedb.com. Its default client has a client ID.
 2. Add `https://dexwire.github.io/classless/` as a redirect URI for that client, and turn on the sign-in methods you want.
-3. Put the client ID in both `js/config.js` and `server/src/settings.ts`.
-4. Install the [SpacetimeDB CLI](https://spacetimedb.com/install), then run `cd server && npm install && spacetime login && spacetime publish -s maincloud classless`. If that name is taken, choose another and set it as `database` in `js/config.js`.
+3. Put the client ID in both `js/config.js` and `server/src/settings.ts`, then publish again.
 
 After changing the database, regenerate the browser code with `spacetime generate --lang typescript --out-dir bindings -p .` and `npm run build`.
 

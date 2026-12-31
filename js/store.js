@@ -68,6 +68,9 @@ export function persist() {
   }
 }
 
+// Another tab on this device saved.
+export const reread = () => Object.assign(store, read(store.key));
+
 export const find = (id) => store.characters.find((c) => c.id === id);
 
 // Call after changing a character. Each version is newer than the last one, even
@@ -97,11 +100,12 @@ export function useSlot(accountId) {
   if (key === store.key) return;
   // Characters made as a guest move into the account that signs in.
   const guests = accountId && store.key === GUEST ? store.characters : [];
-  // So does the game they were running, unless the account already has one.
-  const table = accountId && store.key === GUEST ? localStorage.getItem(`${GUEST}.dm`) : null;
-  if (table) {
-    if (!localStorage.getItem(`${key}.dm`)) localStorage.setItem(`${key}.dm`, table);
-    localStorage.removeItem(`${GUEST}.dm`);
+  // So do the games they were running, unless the account already has some.
+  if (accountId && store.key === GUEST) for (const part of ['dm', 'games']) {
+    const saved = localStorage.getItem(`${GUEST}.${part}`);
+    if (!saved) continue;
+    if (!localStorage.getItem(`${key}.${part}`)) localStorage.setItem(`${key}.${part}`, saved);
+    localStorage.removeItem(`${GUEST}.${part}`);
   }
   store.key = key;
   Object.assign(store, read(key));

@@ -14,11 +14,11 @@ import * as C from './campaign.js';
 
 addIcons(pictures);
 
-export const DM_TABS = [['story', 'Story', 't.rumor'], ['fight', 'Fight', 't.fight'], ['dungeon', 'Map', 't.dungeon']];
-export const DM_PAGES = ['story', 'fight', 'dungeon', 'enemies'];
+export const DM_TABS = [['play', 'Play', 'g.map'], ['story', 'Story', 't.rumor'], ['fight', 'Fight', 't.fight'], ['dungeon', 'Sketch', 't.dungeon']];
+export const DM_PAGES = ['play', 'story', 'fight', 'dungeon', 'enemies'];
 const SCORES = { Str: 'Strength', Dex: 'Dexterity', Con: 'Constitution', Int: 'Intelligence', Wis: 'Wisdom', Cha: 'Charisma' };
 
-export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh }) {
+export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh, startPage }) {
   const dm = { query: '', kind: '', mood: '', pad: 'hurt', tool: 'look', stamp: 'door', size: 'medium', players: false, editing: false, fresh: false, ideas: [], cursor: null, start: null };
   const T = C.getTable;
   const map = () => T().maps.find((m) => m.id === T().map);
@@ -309,7 +309,7 @@ export function dungeonMaster({ $, esc, signed, ui, record, check, dialog, openS
   const page = (topbar, d20icon) => `${topbar}<div class="character dm">
     <nav class="tabs" aria-label="Dungeon master pages">${DM_TABS.map(([key, name, pic]) => `<a href="#/dm/${key}"${key === (ui.tab === 'enemies' ? 'fight' : ui.tab) ? ' aria-current="page"' : ''}>${icon(pic)}<span>${name}</span></a>`).join('')}
       <button class="dice-toggle" data-do="tray" aria-expanded="${ui.tray}">${d20icon}<span>Dice</span></button></nav>
-    <main class="dm-page dm-${ui.tab}"><h1 class="unseen">${{ story: 'Story', fight: 'Fight', dungeon: 'Map', enemies: 'Enemies' }[ui.tab]}</h1>${{ story, fight, enemies, dungeon }[ui.tab]()}</main></div>`;
+    <main class="dm-page dm-${ui.tab}"><h1 class="unseen">${{ play: 'Play', story: 'Story', fight: 'Fight', dungeon: 'Sketch', enemies: 'Enemies' }[ui.tab]}</h1>${{ play: startPage, story, fight, enemies, dungeon }[ui.tab]()}</main></div>`;
 
   const CARDS = { '@people': peopleCard, '@threads': threadsCard, '@notes': notesCard, '@ideas': ideasCard, '@scene': sceneCard, '@party': partyCard, '@own': ownCard };
   function card(id) {

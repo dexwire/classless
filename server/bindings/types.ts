@@ -20,6 +20,72 @@ export const Character = __t.object("Character", {
 });
 export type Character = __Infer<typeof Character>;
 
+export const Guest = __t.object("Guest", {
+  code: __t.string(),
+  id: __t.string(),
+  name: __t.string(),
+  online: __t.bool(),
+});
+export type Guest = __Infer<typeof Guest>;
+
+export const Lobby = __t.object("Lobby", {
+  code: __t.string(),
+  host: __t.identity(),
+  title: __t.string(),
+  online: __t.bool(),
+  updatedAt: __t.f64(),
+});
+export type Lobby = __Infer<typeof Lobby>;
+
 export const MyCharacters = __t.object("MyCharacters", {});
 export type MyCharacters = __Infer<typeof MyCharacters>;
+
+export const MyGuests = __t.object("MyGuests", {});
+export type MyGuests = __Infer<typeof MyGuests>;
+
+export const MyParts = __t.object("MyParts", {});
+export type MyParts = __Infer<typeof MyParts>;
+
+export const MyPlaces = __t.object("MyPlaces", {});
+export type MyPlaces = __Infer<typeof MyPlaces>;
+
+export const MyWishes = __t.object("MyWishes", {});
+export type MyWishes = __Infer<typeof MyWishes>;
+
+export const Part = __t.object("Part", {
+  key: __t.string(),
+  code: __t.string(),
+  name: __t.string(),
+  json: __t.string(),
+  n: __t.f64(),
+});
+export type Part = __Infer<typeof Part>;
+
+export const Place = __t.object("Place", {
+  code: __t.string(),
+  title: __t.string(),
+  online: __t.bool(),
+  mine: __t.bool(),
+  seat: __t.string(),
+});
+export type Place = __Infer<typeof Place>;
+
+export const Seat = __t.object("Seat", {
+  key: __t.string(),
+  code: __t.string(),
+  who: __t.identity(),
+  id: __t.string(),
+  name: __t.string(),
+  online: __t.bool(),
+  out: __t.bool(),
+});
+export type Seat = __Infer<typeof Seat>;
+
+export const Wish = __t.object("Wish", {
+  n: __t.u64(),
+  code: __t.string(),
+  seat: __t.string(),
+  json: __t.string(),
+});
+export type Wish = __Infer<typeof Wish>;
 

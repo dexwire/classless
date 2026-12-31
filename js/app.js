@@ -5,8 +5,10 @@ import * as D from './dice.js';
 import { die } from './dieshape.js';
 import { sigil, RACES } from './sigil.js';
 import { icon } from './icons.js';
-import { store, find, add, remove, touch, clean, cleanItem, newId } from './store.js';
+import { store, find, add, remove, reread, touch, clean, cleanItem, newId } from './store.js';
 import { dungeonMaster, DM_PAGES } from './dm.js';
+import { gameTable } from './game.js';
+import { net, readCode } from './net.js';
 import { cloud, start as startCloud, signIn, signOut } from './cloud.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -133,7 +135,7 @@ const STATUS = {
 
 // Switches between playing a character and running the game, and comes back to
 // the page that was open on each side.
-const lastPage = { play: '#/', dm: '#/dm/story' };
+const lastPage = { play: '#/', dm: '#/dm/play' };
 const side = () => (ui.page === 'dm' ? `<a class="button primary side" href="${lastPage.play}">${icon('r.Human')}<span>Player</span></a>` : `<a class="button primary side" href="${lastPage.dm}">${icon('t.dm')}<span>Dungeon master</span></a>`);
 
 function topbar() {
@@ -162,11 +164,12 @@ function home() {
       </span></a></li>`;
   }).join('');
   if (list.length && !ui.creating) {
-    return `${topbar()}<main class="home"><h1>Your characters</h1><ul class="people">${cards}
+    return `${topbar()}<main class="home"><h1>Your characters</h1>
+      <div class="row wrap">${game.playing() ? '<a class="button primary" href="#/play">Back to the game</a>' : game.seat() ? '<button class="primary" data-do="game:rejoin">Back to your last game</button><a class="button calm" href="#/join/">Join another</a>' : '<a class="button primary" href="#/join/">Join a game</a>'}</div><ul class="people">${cards}
       <li><button class="person add" data-do="create">${icon('start')}<strong>New character</strong></button></li></ul>
       <button class="quiet" data-do="import">Import a character file</button></main>`;
   }
-  const races = [...RACES, 'custom'].map((r) => `<label class="race${r === 'custom' ? ' custom' : ''}"><input type="radio" name="race" value="${r}"${r === 'Human' ? ' checked' : ''} />${icon(`r.${r}`)}<span>${r === 'custom' ? 'Type your own' : r}</span></label>`).join('');
+  const race = (r) => `<label class="race${r === 'custom' ? ' custom' : ''}"><input type="radio" name="race" value="${r}"${r === 'Human' ? ' checked' : ''} />${icon(`r.${r}`)}<span>${r === 'custom' ? 'Type your own' : r}</span></label>`;
   return `${topbar()}<main class="home making">
     <section class="hero">
       ${sigil({ owned: HERO, ancestry: 'Elf' })}
@@ -176,7 +179,9 @@ function home() {
     </section>
     <form class="panel new" data-form="create">
       <label class="big">What is your character called?<input name="name" maxlength="60" required autocomplete="off" /></label>
-      <fieldset class="races"><legend>What race are they?</legend><div class="race-grid">${races}</div>
+      <fieldset class="races"><legend>What race are they?</legend><div class="race-grid">${RACES.slice(0, 15).map(race).join('')}</div>
+        <details class="more-races"><summary>${RACES.length - 15} more races</summary><div class="race-grid">${RACES.slice(15).map(race).join('')}</div></details>
+        <div class="race-grid">${race('custom')}</div>
         <label class="own-race">Name your race<input name="ownRace" maxlength="60" placeholder="Mushroom folk, half-dragon, moth person…" autocomplete="off" /></label>
         <p class="muted">Race is about looks and story. Any race can learn anything.</p></fieldset>
       <label class="big">What did they do before this? <small>You can skip this</small><input name="origin" maxlength="80" placeholder="Fisher, runaway, sailor…" autocomplete="off" /></label>
@@ -611,10 +616,18 @@ function render() {
   const range = keep && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
   const ch = ui.page === 'character' ? current() : null;
   if (ui.page === 'character' && !ch) { location.hash = '#/'; return; }
+  if (ui.page === 'play' || ui.page === 'join') {
+    document.title = 'The table · Classless';
+    document.body.className = ui.page === 'play' ? 'on-table' : 'on-home';
+    app.innerHTML = ui.page === 'play' ? game.page(topbar()) : game.joinPage(topbar(), ui.code);
+    game.mount();
+    return;
+  }
   const master = ui.page === 'dm';
   document.title = ch ? `${ch.name} · Classless` : master ? 'Dungeon master · Classless' : 'Classless';
   document.body.className = ch || master ? 'on-character' : 'on-home';
   app.innerHTML = ch ? character(ch) : master ? dm.page(topbar(), d20icon) : home();
+  if (master && ui.tab === 'play') game.decorate(app);
   // Rebuilding the page drops focus, so put it back for keyboard users.
   const again = keep ? app.querySelector(`[data-keep="${keep}"]`) : act ? [...app.querySelectorAll('[data-do]')].find((e) => e.dataset.do === act) : null;
   again?.focus({ preventScroll: true });
@@ -627,9 +640,14 @@ function go() {
   const before = `${ui.page}${ui.id}${ui.tab}`;
   if (m && m[1] !== ui.id) Object.assign(ui, { trail: null, pick: null, query: '' });
   if (m && find(m[1])) Object.assign(ui, { page: 'character', id: m[1], tab: TABS.some(([k]) => k === m[2]) ? m[2] : 'play' });
-  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_PAGES.includes(tab) ? tab : 'story' }); }
+  else if (location.hash.startsWith('#/dm')) { const tab = location.hash.slice(5); Object.assign(ui, { page: 'dm', id: null, tab: DM_PAGES.includes(tab) ? tab : 'play' }); }
+  else if (location.hash === '#/play') Object.assign(ui, { page: 'play', id: null, tab: '' });
+  else if (location.hash.startsWith('#/join')) Object.assign(ui, { page: 'join', id: null, tab: '', code: readCode(location.hash.slice(6)) });
   else Object.assign(ui, { page: 'home', id: null });
-  lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
+  if (ui.page === 'join') ui.invite = ui.code;
+  else if (ui.page !== 'home') ui.invite = '';
+  if (ui.page === 'play') lastPage[net.role === 'guest' ? 'play' : 'dm'] = '#/play';
+  else if (ui.page !== 'join') lastPage[ui.page === 'dm' ? 'dm' : 'play'] = ui.page === 'home' ? '#/' : location.hash;
   if (before !== `${ui.page}${ui.id}${ui.tab}`) { Object.assign(ui, { creating: false, last: null, sheet: null, group: '' }); renderResult(); scrollTo(0, 0); }
   render();
 }
@@ -699,10 +717,13 @@ const change = {
   },
 };
 
-const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult });
+const game = gameTable({ $, esc, signed, dialog, dmHelp: () => dm.run('help') });
+game.onRedraw(() => { if (['play', 'join'].includes(ui.page) || (ui.page === 'dm' && ui.tab === 'play')) render(); });
+const dm = dungeonMaster({ $, esc, signed, ui, record, check, dialog, openSheet, render, download, refresh: renderResult, startPage: game.startPage });
 
 const act = {
   dm: (...args) => dm.run(...args),
+  game: (name, ...args) => (name === 'rejoin' ? game.rejoin() : game.run(name, ...args)),
   open(type, id) { openSheet(type, id); },
   health() { openSheet('health'); },
   shut() { $('#sheet').close(); },
@@ -770,7 +791,8 @@ const forms = {
     const race = data.get('race') === 'custom' ? data.get('ownRace').trim() : data.get('race');
     const ch = add({ v: 2, name: data.get('name').trim(), ancestry: race, origin: data.get('origin').trim(), hp: 20, xp: START_XP });
     Object.assign(ui, { creating: false, sheet: null, group: '', trail: null, pick: null, query: '' });
-    location.hash = `#/c/${ch.id}/traits`; },
+    // Somebody who followed an invite goes straight back to it.
+    location.hash = ui.invite ? `#/join/${ui.invite}` : `#/c/${ch.id}/traits`; },
   hp(data, how, ch) {
     const n = Math.max(0, Math.min(999, Math.trunc(+data.get('amount')) || 0));
     if (how === 'damage') R.damage(ch, n);
@@ -803,6 +825,7 @@ document.addEventListener('submit', (event) => {
   const name = event.target.dataset.form;
   if (!name) return;
   event.preventDefault();
+  if (name.startsWith('game:')) { game.form(name.slice(5), event.target); return; }
   if (name.startsWith('dm:')) { const [, form, id] = name.split(':'); dm.form(form, id, new FormData(event.target), event.submitter?.value); return; }
   const ch = current();
   const needsCharacter = ['hp', 'xp', 'item'].includes(name);
@@ -819,6 +842,7 @@ document.addEventListener('submit', (event) => {
 document.addEventListener('input', (event) => {
   const [kind, key, ...more] = (event.target.dataset.input || '').split(':');
   if (kind === 'dm') { dm.input([key, ...more], event.target); return; }
+  if (kind === 'game') { game.input([key, ...more], event.target); return; }
   if (kind === 'pool') { ui.pool = event.target.value; return; }
   if (kind === 'query') { ui.query = event.target.value; render(); return; }
   const ch = current();
@@ -829,6 +853,7 @@ document.addEventListener('input', (event) => {
 
 document.addEventListener('change', async (event) => {
   const { change: kind, input } = event.target.dataset;
+  if (kind?.startsWith('game:')) { game.changed(kind.split(':').slice(1), event.target); return; }
   if (kind?.startsWith('dm:')) { dm.changed(kind.split(':').slice(1), event.target); return; }
   if (kind === 'kind') { ui.itemKind = event.target.value; const typed = $('[data-keep="item-name"]').value; render(); $('[data-keep="item-name"]').value = typed; }
   if (kind === 'common' && event.target.value !== '') {
@@ -880,8 +905,13 @@ addEventListener('hashchange', go);
 matchMedia('(min-width: 1100px)').addEventListener('change', renderTray);
 
 // Another tab saved, so show its version instead of overwriting it.
-addEventListener('storage', (event) => { if (event.key === store.key || event.key === dm.key()) location.reload(); });
+// A lobby stays connected, so a table only takes in the changed characters.
+addEventListener('storage', (event) => {
+  if (game.seated()) { if (event.key === store.key) reread(); return; }
+  if (event.key === store.key || event.key === dm.key() || event.key === game.key()) location.reload();
+});
 
+if (location.hash === '#/play') game.resume();
 go();
 renderTray();
 startCloud((charactersChanged) => {
