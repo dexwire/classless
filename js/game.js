@@ -281,7 +281,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
   }
   function header() {
     const t = turn();
-    const place = `${PLACES[world.place].name}${world.floor > 1 ? `, floor ${world.floor}` : ''}`;
+    const place = `${PLACES[world.place].name}${world.floor !== 1 ? `, ${W.floorName(world.floor)}` : ''}`;
     return `<a class="quiet button back" href="${guest() ? `#/c/${actor()?.charId}/play` : mapLink()}" aria-label="${guest() ? 'Leave the table' : 'World map'}">‹</a>
       <p class="where"><b>${esc(world.name)}</b><small>${t ? `Round ${world.round}` : esc(place === world.name ? (world.auto.rooms ? 'The app runs this one' : 'Exploring') : place)}</small></p>
       ${netLine()}<span class="mic-spot">${micHtml()}</span>
@@ -442,7 +442,7 @@ export function gameTable({ $, esc, signed, dialog, bin, gone, dmHelp }) {
       <div class="tiles">${body}</div>
       ${btn('place:clear:x', 'Remove things', 'calm')}
       <a class="button calm" href="${mapLink()}">Travel on the world map</a>
-      <details${ui('floor')}><summary>Leave for a new place</summary><p class="muted">The party moves on. This map is left behind.</p><div class="tiles">${W.placeNames.map((k) => btn(`travel:${k}`, `${icon(PLACES[k].pic)}<strong>${PLACES[k].name}</strong>`, 'tile', ` style="--hue:${PLACES[k].hue}"`)).join('')}</div></details>`;
+      <details${ui('floor')}><summary>Leave for a new place</summary><p class="muted">The party moves on. A door there leads back here.</p><div class="tiles">${W.placeNames.map((k) => btn(`travel:${k}`, `${icon(PLACES[k].pic)}<strong>${PLACES[k].name}</strong>`, 'tile', ` style="--hue:${PLACES[k].hue}"`)).join('')}</div></details>`;
   }
   const folds = new Set();
   const ui = (id) => ` data-gfold="${id}"${folds.has(id) ? ' open' : ''}`;

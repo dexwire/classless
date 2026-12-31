@@ -24,12 +24,15 @@ export const PROPS = {
   chest: { name: 'Chest', b: 1, use: 'Open the chest' }, fountain: { name: 'Fountain', b: 1, use: 'Drink from the fountain' }, altar: { name: 'Altar', b: 1, use: 'Touch the altar', glow: 1 },
   shelf: { name: 'Bookshelf', b: 1, use: 'Search the shelves' }, fire: { name: 'Fire', b: 1, use: 'Rest by the fire', glow: 1 }, lever: { name: 'Lever', b: 1, use: 'Pull the lever' },
   crate: { name: 'Crate', b: 1, use: 'Break the crate' }, barrel: { name: 'Barrel', b: 1, use: 'Break the barrel' }, jar: { name: 'Jar', b: 1, use: 'Break the jar' }, coins: { name: 'Coins', use: 'Take the coins' },
-  stairs: { name: 'Stairs down', use: 'Go down the stairs' },
+  stairs: { name: 'Stairs down', use: 'Go down the stairs' }, up: { name: 'Stairs up', use: 'Go up the stairs' }, trapdoor: { name: 'Trap door', use: 'Climb down the trap door' }, ladder: { name: 'Ladder up', use: 'Climb up the ladder' }, portal: { name: 'Door to elsewhere', use: 'Go through the door' },
   torch: { name: 'Torch', b: 1, glow: 1 }, crystal: { name: 'Crystal', b: 1, glow: 1 }, orb: { name: 'Star', b: 1, glow: 1 }, mushroom: { name: 'Mushrooms', glow: 1 },
   coffin: { name: 'Coffin', b: 1 }, pillar: { name: 'Pillar', b: 1 }, column: { name: 'Broken column', b: 1 }, statue: { name: 'Statue', b: 1 }, table: { name: 'Table', b: 1 }, chair: { name: 'Chair' }, bed: { name: 'Bed', b: 1 }, rack: { name: 'Weapon rack', b: 1 }, tent: { name: 'Tent', b: 1 },
   rocks: { name: 'Rocks', b: 1 }, stalagmite: { name: 'Stalagmite', b: 1 }, icicle: { name: 'Ice spike', b: 1 }, tree: { name: 'Tree', b: 1 }, pine: { name: 'Pine', b: 1 }, deadtree: { name: 'Dead tree', b: 1 }, bush: { name: 'Bush' }, log: { name: 'Log', b: 1 }, cactus: { name: 'Cactus', b: 1 },
   cannon: { name: 'Cannon', b: 1 }, mast: { name: 'Mast', b: 1 }, egg: { name: 'Egg', b: 1 }, rug: { name: 'Rug' }, web: { name: 'Web' }, bones: { name: 'Bones' }, skulls: { name: 'Skulls' }, grass: { name: 'Tall grass' }, reeds: { name: 'Reeds' }, rope: { name: 'Rope' },
 };
+// Ways off this floor: how many floors down they lead, and what stands at the other end to come back by.
+const WAYS = { stairs: [1, 'up'], up: [-1, 'stairs'], trapdoor: [1, 'ladder'], ladder: [-1, 'trapdoor'], portal: [0, 'portal'] };
+export const floorName = (n) => (n > 0 ? `floor ${n}` : `${1 - n} floor${n ? 's' : ''} up`);
 export const HERO_COLORS = [200, 25, 140, 310, 85, 260, 0, 170];
 const WALL = '.', FLOOR = '#', POOL = '~', RUBBLE = ':';
 const DIRS = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] };
@@ -274,7 +277,7 @@ function fill(w, plan, door) {
   };
   const near = (c) => -far(c, mid), back = (c) => (door ? far(c, door) : near(c));
   const area = cells.length;
-  if (room.inside === 'boss') { put('stairs', back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true) }); }
+  if (room.inside === 'boss') { put(pick(['stairs', 'stairs', 'trapdoor']), back); put(pick(['altar', 'statue', 'coins']), back); put('chest', back, { loot: loot(tier, true) }); }
   if (room.inside === 'treasure') { put('chest', back, { loot: loot(tier, D.die(4) === 1) }); if (D.die(3) === 1) put('coins'); }
   if (room.inside === 'rest') { put('fire', near); if (D.die(2) === 1) put('fountain'); }
   if (room.inside === 'puzzle') { put(pick(['altar', 'fountain', 'shelf']), near); put(pick(['shelf', 'chest', 'lever', 'statue']), back, { loot: loot(tier) }); }
@@ -326,7 +329,7 @@ export function ideas(w, door, opts = {}) {
 }
 
 export function newWorld({ name = 'The descent', place = 'crypt', style = 'painted' } = {}) {
-  const w = { v: 1, id: newId(), name, place, style, floor: 1, rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, atlas: null, vote: null, hands: null, agreed: null, away: [], auto: { rooms: false, foes: true, votes: true }, grid: true, dark: true, code: '', started: Date.now() };
+  const w = { v: 1, id: newId(), name, place, style, floor: 1, level: newId(), floors: [], rooms: [], doors: [], props: [], units: [], sheets: {}, mode: 'explore', round: 0, turn: null, order: [], log: [], n: 0, ask: null, scene: null, atlas: null, vote: null, hands: null, agreed: null, away: [], auto: { rooms: false, foes: true, votes: true }, grid: true, dark: true, code: '', started: Date.now() };
   first(w);
   return w;
 }
@@ -335,24 +338,54 @@ function first(w) {
   build(w, null, p).seen = true;
   p.room.inside = 'start';
 }
-// A new floor or a new place. The party goes along, everything else stays behind.
-export function travel(w, place) {
-  Object.assign(w, { place, floor: w.floor + 1, rooms: [], doors: [], props: [], units: w.units.filter((u) => u.kind === 'hero'), mode: 'explore', round: 0, turn: null, order: [], ask: null, vote: null, agreed: null });
-  first(w);
-  for (const u of w.units) { u.x = null; }
-  for (const u of w.units) Object.assign(u, freeNear(w, middle(w.rooms[0])) || { x: 0, y: 0 });
-  say(w, '', `The party arrives. ${PLACES[place].name}, floor ${w.floor}.`, { tone: 'scene' });
+// Leaves for a new place. A door there leads back here.
+export function travel(w, place) { leave(w, null, 'portal', place); }
+
+// The party goes to another floor. The one it leaves is kept as it is, enemies and
+// all, and every way in is also the way back.
+const KEEP = 40;
+function leave(w, way, kind, place = w.place) {
+  const [down, back] = WAYS[kind];
+  const from = { level: w.level, prop: way?.id || null };
+  const next = w.floors.find((f) => f.level === way?.to?.level);
+  const { level, floor, rooms, doors, props } = w;
+  const party = w.units.filter((u) => u.kind === 'hero');
+  const here = { level, place: w.place, floor, rooms, doors, props, units: w.units.filter((u) => u.kind !== 'hero') };
+  w.floors = [...w.floors.filter((f) => f !== next), here].slice(-KEEP);
+  Object.assign(w, next || { level: newId(), place, floor: floor + down, rooms: [], doors: [], props: [], units: [] }, { mode: 'explore', round: 0, turn: null, order: [], ask: null, vote: null, agreed: null });
+  if (!next) first(w);
+  let end = next && w.props.find((p) => p.id === way.to.prop);
+  if (!end) { end = { id: newId(), k: back, ...wayIn(w), used: false }; w.props.push(end); }
+  end.to = from;
+  if (way) way.to = { level: w.level, prop: end.id };
+  for (const u of party) u.x = null;
+  w.units = [...party, ...w.units];
+  for (const u of party) Object.assign(u, freeNear(w, end, 8, end) || freeNear(w, end, 99) || { x: end.x, y: end.y });
+  say(w, '', `The party ${next ? 'is back' : 'arrives'}. ${PLACES[w.place].name}, ${floorName(w.floor)}.`, { tone: 'scene' });
+}
+// A free square by the wall of the first room, away from its doors.
+function wayIn(w) {
+  const room = w.rooms[0], g = grid(w), found = [];
+  for (const [k, cell] of g.cells) {
+    const [x, y] = k.split(',').map(Number);
+    if (cell.room !== room || !open(g, x, y) || w.props.some((p) => p.x === x && p.y === y)) continue;
+    const walls = Object.values(DIRS).filter(([ax, ay]) => !g.cells.has(at(x + ax, y + ay))).length;
+    const door = w.doors.some((d) => far(d, { x, y }) <= 1);
+    found.push({ x, y, n: (door ? -9 : 0) + Math.min(walls, 1) * 2 + (g.cells.has(at(x, y - 1)) ? 0 : 1) - Math.hypot(x - middle(room).x, y - middle(room).y) / 9 });
+  }
+  const best = found.sort((a, b) => b.n - a.n)[0] || middle(room);
+  return { x: best.x, y: best.y };
 }
 const middle = (r) => ({ x: r.x + Math.floor(r.rows[0].length / 2), y: r.y + Math.floor(r.rows.length / 2) });
 
 // ---------- Units ----------
 
-function freeNear(w, c, max = 8) {
+function freeNear(w, c, max = 8, not = null) {
   const g = grid(w);
   let best = null;
   for (const [k, cell] of g.cells) {
     const [x, y] = k.split(',').map(Number);
-    if (!open(g, x, y) || unitAt(w, x, y) || (cell.room.trap && !cell.room.trap.done && far(cell.room.trap, { x, y }) <= cell.room.trap.r)) continue;
+    if (!open(g, x, y) || unitAt(w, x, y) || (not && not.x === x && not.y === y) || (cell.room.trap && !cell.room.trap.done && far(cell.room.trap, { x, y }) <= cell.room.trap.r)) continue;
     const n = Math.hypot(x - c.x, y - c.y);
     if (n <= max && (!best || n < best.n)) best = { x, y, n };
   }
@@ -743,10 +776,10 @@ function useProp(w, u, p) {
     const locks = w.doors.filter((d) => d.state === 'locked' && w.rooms.some((r) => r.seen && (r.id === d.from || r.id === d.to)));
     for (const d of locks) d.state = 'shut';
     say(w, u.name, `pulls the lever. ${locks.length ? 'Somewhere, a lock clicks open.' : 'Something heavy moves, far away.'}`, { tone: 'good' });
-  } else if (p.k === 'stairs') {
+  } else if (WAYS[p.k]) {
     p.used = false;
     if (w.mode === 'fight') return 'Not while there is a fight.';
-    travel(w, w.place);
+    leave(w, p, p.k, p.k === 'portal' && !p.to ? pick(placeNames.filter((k) => k !== w.place)) : w.place);
     return '';
   } else { p.used = false; return 'Nothing happens.'; }
   touchSheet(w, u);
@@ -980,10 +1013,10 @@ export function forPlayers(w) {
   const inside = (o) => shown(w, o);
   const lite = Object.fromEntries(Object.entries(w.sheets).map(([k, ch]) => [k, { ...ch, notes: '', looks: '' }]));
   return {
-    ...w, guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
+    ...w, floors: [], guest: true, sheets: lite, hands: V.hideHands(w.hands), ask: w.ask ? { door: w.ask.door, by: w.ask.by } : null,
     rooms: w.rooms.filter((r) => r.seen).map((r) => ({ ...r, inside: '', trap: r.trap && (r.trap.found || r.trap.done) ? { ...r.trap, text: '' } : null })),
     doors: w.doors.filter((d) => seen.has(d.from) || seen.has(d.to)).map((d) => ({ ...d, from: seen.has(d.from) ? d.from : null, to: seen.has(d.to) ? d.to : null })),
-    props: w.props.filter(inside).map(({ loot: _, ...p }) => p),
+    props: w.props.filter(inside).map(({ loot: _, to: __, ...p }) => p),
     units: w.units.filter((u) => u.kind === 'hero' || inside(u)),
   };
 }
@@ -1000,7 +1033,8 @@ export function cleanWorld(raw) {
   for (const ch of Object.values(raw.sheets || {}).slice(0, 12)) { const c = clean(ch); sheets[c.id] = c; }
   const fxOf = (f) => (f && typeof f === 'object' ? { k: str(f.k, 12), ...spotOf(f), n: num(f.n, 0, 99999), r: num(f.r, 0, 12), hue: num(f.hue, 0, 360, 45), id: f.id ? safeId(f.id) : '', from: Array.isArray(f.from) ? f.from.slice(0, 2).map((n) => num(n, -LIMIT, LIMIT)) : null, path: some(f.path, 200).map((p) => [num(p?.[0], -LIMIT, LIMIT), num(p?.[1], -LIMIT, LIMIT)]) } : null);
   const w = {
-    v: 1, id: safeId(raw.id), name: str(raw.name, 60) || 'The descent', place, style: Object.hasOwn(STYLES, raw.style) ? raw.style : 'painted', floor: num(raw.floor, 1, 999, 1),
+    v: 1, id: safeId(raw.id), name: str(raw.name, 60) || 'The descent', place, style: Object.hasOwn(STYLES, raw.style) ? raw.style : 'painted', floor: num(raw.floor, -99, 999, 1), level: raw.level ? safeId(raw.level) : 'first',
+    floors: some(raw.floors, KEEP).map((f) => { const c = f && !f.floors ? cleanWorld(f) : null; return c && { level: c.level, place: c.place, floor: c.floor, rooms: c.rooms, doors: c.doors, props: c.props, units: c.units }; }).filter(Boolean),
     rooms: some(raw.rooms, 200).map((r) => {
       const rows = some(r?.rows, 40).map((s) => str(s, 40).replace(/[^.#~:]/g, WALL));
       const wide = Math.max(1, ...rows.map((s) => s.length));
@@ -1008,7 +1042,7 @@ export function cleanWorld(raw) {
         trap: r?.trap ? { name: str(r.trap.name, 60), text: str(r.trap.text, 400), ...spotOf(r.trap), r: num(r.trap.r, 0, 3), find: num(r.trap.find, 1, 40, 12), dc: num(r.trap.dc, 1, 40, 12), save: ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(r.trap.save) ? r.trap.save : 'dex', dmg: D.parse(r.trap.dmg || '') ? r.trap.dmg : '1d6', type: str(r.trap.type, 20), found: !!r.trap.found, done: !!r.trap.done } : null };
     }),
     doors: some(raw.doors, 600).map((d) => ({ id: safeId(d?.id), ...spotOf(d), dir: Object.hasOwn(DIRS, d?.dir) ? d.dir : 'e', from: idOr(d?.from), to: idOr(d?.to), state: ['open', 'locked'].includes(d?.state) ? d.state : 'shut' })),
-    props: some(raw.props, 3000).filter((p) => Object.hasOwn(PROPS, p?.k)).map((p) => ({ id: safeId(p.id), k: p.k, ...spotOf(p), used: !!p.used, ...(p.loot ? { loot: str(p.loot, 400) } : {}) })),
+    props: some(raw.props, 3000).filter((p) => Object.hasOwn(PROPS, p?.k)).map((p) => ({ id: safeId(p.id), k: p.k, ...spotOf(p), used: !!p.used, ...(p.loot ? { loot: str(p.loot, 400) } : {}), ...(p.to?.level ? { to: { level: safeId(p.to.level), prop: idOr(p.to.prop) } } : {}) })),
     units: some(raw.units, 80).filter((u) => u?.kind === 'foe' ? raw.guest || enemy(u.ref) : sheets[u?.charId]).map((u) => {
       const max = num(u.max, 1, 99999, 1);
       return { id: safeId(u.id), kind: u.kind === 'foe' ? 'foe' : 'hero', ref: str(u.ref, 60), base: str(u.base, 60), boss: !!u.boss, charId: u.charId ? safeId(u.charId) : null, owner: str(u.owner, 80), name: str(u.name, 60) || 'Somebody', pic: /^[\w.-]{1,40}$/.test(u.pic) ? u.pic : 't.person', look: {}, hue: num(u.hue, 0, 360, 200), danger: num(u.danger, 1, 10, 1), level: num(u.level, 1, 5, 1), dead: !!u.dead,
